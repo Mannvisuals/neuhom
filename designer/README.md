@@ -5,6 +5,9 @@ from the Neuhom marketing website in the repository root, which is not
 affected by anything here.
 
 ## What works today
+- **Relit photo** (`/api/visualise`, Gemini) — the user's own photo shown with the
+  design's lighting, before/after slider, one image per exact design; labelled a
+  concept visual. Needs `GEMINI_API_KEY` on the server.
 - **One-screen start** — room type, photo or floor plan, the feel in your own words,
   rough size. AI reads the room and chooses the *look* (fitting families, light colour,
   what to highlight); the Neuhom standard calculates every light. Detailed setup and the

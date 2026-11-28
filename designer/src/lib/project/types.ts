@@ -153,10 +153,24 @@ export interface Project {
   space: SpaceDetails;
   requirements: Requirements;
   analysis: SpaceAnalysis | null;
+  /** relit photos: one per exact design (scene key) */
+  renders?: RenderRecord[];
   /** latest AI photo/floor-plan reading, if the user ran one */
   aiReading?: StoredReading | null;
   design: Design | null;
   versions: DesignVersion[];
+}
+
+export interface RenderRecord {
+  id: string;
+  assetId: string;
+  /** the photo that was relit */
+  sourceAssetId: string;
+  /** scene key of the design it shows */
+  key: string;
+  concept: string;
+  createdAt: number;
+  model: string;
 }
 
 export interface ProjectSummary {

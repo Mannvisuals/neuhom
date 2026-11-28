@@ -1,0 +1,195 @@
+/**
+ * VISUALISATION SCENE
+ *
+ * A structured, validated description of a lighting design, used to relight
+ * the user's photo. The browser sends only this (plus the photo); the server
+ * turns it into the image prompt, so the image key can't be used for
+ * arbitrary prompts. Positions are described in photo terms: photo 1 is taken
+ * from the doorway, so the plan's top wall is the far wall facing the camera.
+ */
+import { z } from "zod";
+import type { Project, Wall } from "@/lib/project/types";
+import { fixtureLength, isLinear, type Design, type PlacedFixture } from "@/lib/design/types";
+import { resolveProjectRoom } from "@/lib/design/room";
+
+const where = z.enum(["far_wall", "left_wall", "right_wall", "near_wall", "ceiling_grid", "ceiling_centre", "ceiling_perimeter", "ceiling_runs_across", "ceiling_runs_away"]);
+
+export const sceneSchema = z.object({
+  spaceType: z.enum(["living_room", "bedroom", "kitchen", "dining_room", "bathroom", "balcony", "office", "retail", "hospitality", "custom"]),
+  cct: z.number().int().min(2200).max(6500),
+  mood: z.enum(["soft", "balanced", "bright"]),
+  look: z.enum(["tailored", "warm_cosy", "minimal_functional", "premium_architectural", "bright_contemporary"]),
+  groups: z
+    .array(
+      z.object({
+        kind: z.enum(["recessed_downlights", "surface_downlights", "panels", "cob_spots", "track_spots", "linear_profiles", "cove", "under_cabinet_strip", "shelf_strip", "led_strip", "pendants", "chandelier", "wall_lights", "decorative"]),
+        count: z.number().int().min(1).max(200),
+        where,
+        target: z.enum(["none", "shelves", "artwork", "tv", "bed", "dining_table", "counter", "mirror", "feature_wall"]),
+      }),
+    )
+    .max(20),
+});
+
+export type Scene = z.infer<typeof sceneSchema>;
+
+const WALL_IN_PHOTO: Record<Wall, Scene["groups"][number]["where"]> = { top: "far_wall", left: "left_wall", right: "right_wall", bottom: "near_wall" };
+
+/** Which wall a fitting sits against (or is nearest to), in plan terms. */
+function nearestWall(f: PlacedFixture, L: number, W: number): Wall {
+  const d = { left: f.x, right: L - f.x, top: f.y, bottom: W - f.y };
+  return (Object.entries(d).sort((a, b) => a[1] - b[1])[0]![0] as Wall) ?? "top";
+}
+
+/** The wall a row of fittings runs along: they share an x (left/right wall) or a y (top/bottom wall). */
+function rowWall(fs: PlacedFixture[], L: number, W: number): Wall | undefined {
+  if (fs.length < 2) return undefined;
+  const sameX = fs.every((f) => Math.abs(f.x - fs[0]!.x) < 0.05);
+  const sameY = fs.every((f) => Math.abs(f.y - fs[0]!.y) < 0.05);
+  if (sameX) return fs[0]!.x < L / 2 ? "left" : "right";
+  if (sameY) return fs[0]!.y < W / 2 ? "top" : "bottom";
+  return undefined;
+}
+
+export function buildScene(p: Project, design: Design): Scene {
+  const room = resolveProjectRoom(p);
+  const L = room.length;
+  const W = room.width;
+  const accentRow = rowWall(design.fixtures.filter((f) => f.layer === "accent" && !isLinear(f)), L, W);
+  const brief = design.concept === "tailored" ? p.requirements.brief : null;
+  const accentTarget = (brief?.accentTarget ?? "feature_wall") as string;
+  const groups = new Map<string, Scene["groups"][number]>();
+  const add = (g: Scene["groups"][number]) => {
+    const key = `${g.kind}|${g.where}|${g.target}`;
+    const cur = groups.get(key);
+    groups.set(key, cur ? { ...cur, count: cur.count + g.count } : g);
+  };
+
+  for (const f of design.fixtures) {
+    const wall = WALL_IN_PHOTO[f.layer === "accent" && !isLinear(f) && accentRow ? accentRow : nearestWall(f, L, W)];
+    switch (f.type) {
+      case "recessed_downlight":
+        add({ kind: "recessed_downlights", count: 1, where: "ceiling_grid", target: "none" });
+        break;
+      case "surface_downlight":
+        add({ kind: "surface_downlights", count: 1, where: "ceiling_grid", target: "none" });
+        break;
+      case "panel":
+        add({ kind: "panels", count: 1, where: "ceiling_grid", target: "none" });
+        break;
+      case "cob_spot":
+      case "track_spot":
+        add({
+          kind: f.type === "cob_spot" ? "cob_spots" : "track_spots",
+          count: 1,
+          where: f.layer === "accent" ? wall : "ceiling_grid",
+          target: f.layer === "accent" ? (["shelves", "artwork", "tv", "bed", "dining_table"].includes(accentTarget) ? (accentTarget as Scene["groups"][number]["target"]) : "feature_wall") : "none",
+        });
+        break;
+      case "linear_profile": {
+        const across = Math.abs((f.x2 ?? f.x) - f.x) > Math.abs((f.y2 ?? f.y) - f.y);
+        add({ kind: "linear_profiles", count: 1, where: across ? "ceiling_runs_across" : "ceiling_runs_away", target: "none" });
+        break;
+      }
+      case "cove":
+        groups.set("cove", { kind: "cove", count: 1, where: "ceiling_perimeter", target: "none" });
+        break;
+      case "led_strip":
+        if (isLinear(f) && fixtureLength(f) > 0)
+          add({ kind: f.layer === "task" ? "under_cabinet_strip" : f.layer === "accent" ? "shelf_strip" : "led_strip", count: 1, where: wall, target: f.layer === "task" ? "counter" : f.layer === "accent" ? "shelves" : "none" });
+        break;
+      case "pendant":
+        add({ kind: "pendants", count: 1, where: "ceiling_centre", target: p.spaceType === "dining_room" ? "dining_table" : "none" });
+        break;
+      case "chandelier":
+        add({ kind: "chandelier", count: 1, where: "ceiling_centre", target: "none" });
+        break;
+      case "wall_light":
+        add({ kind: "wall_lights", count: 1, where: wall, target: p.spaceType === "bathroom" ? "mirror" : p.spaceType === "bedroom" ? "bed" : "none" });
+        break;
+      case "decorative":
+        add({ kind: "decorative", count: 1, where: wall, target: "none" });
+        break;
+    }
+  }
+
+  return sceneSchema.parse({
+    spaceType: p.spaceType,
+    cct: design.cct,
+    mood: design.brightness,
+    look: design.concept,
+    groups: [...groups.values()].slice(0, 20),
+  });
+}
+
+/** Stable key: a render belongs to one exact design. */
+export function sceneKey(s: Scene): string {
+  return JSON.stringify(s);
+}
+
+const PLACE: Record<Scene["groups"][number]["where"], string> = {
+  far_wall: "on or toward the far wall facing the camera",
+  left_wall: "along the left wall",
+  right_wall: "along the right wall",
+  near_wall: "near the wall behind the camera",
+  ceiling_grid: "spread evenly across the ceiling in a neat grid",
+  ceiling_centre: "hanging from the centre of the ceiling",
+  ceiling_perimeter: "hidden in a recess around the edge of the ceiling",
+  ceiling_runs_across: "running left to right across the ceiling, parallel and evenly spaced",
+  ceiling_runs_away: "running from the front of the room toward the back, parallel and evenly spaced",
+};
+
+const TARGET: Record<Scene["groups"][number]["target"], string> = {
+  none: "",
+  shelves: "the shelves and the products on them",
+  artwork: "the artwork",
+  tv: "the TV wall",
+  bed: "the bed",
+  dining_table: "the dining table",
+  counter: "the worktop",
+  mirror: "the mirror",
+  feature_wall: "the main feature wall",
+};
+
+const NOUN: Record<Scene["groups"][number]["kind"], [string, string]> = {
+  recessed_downlights: ["small round recessed LED downlight", "small round recessed LED downlights"],
+  surface_downlights: ["round surface-mounted LED downlight", "round surface-mounted LED downlights"],
+  panels: ["square flat LED panel", "square flat LED panels"],
+  cob_spots: ["small recessed adjustable spotlight", "small recessed adjustable spotlights"],
+  track_spots: ["black track spotlight on a ceiling track", "black track spotlights on a ceiling track"],
+  linear_profiles: ["slim continuous linear LED profile", "slim continuous linear LED profiles"],
+  cove: ["concealed LED cove", "concealed LED coves"],
+  under_cabinet_strip: ["concealed LED strip under the wall cabinets or shelf", "concealed LED strips under the wall cabinets or shelves"],
+  shelf_strip: ["slim LED strip along the front edge of the shelves", "slim LED strips along the front edges of the shelves"],
+  led_strip: ["concealed LED strip", "concealed LED strips"],
+  pendants: ["pendant light", "pendant lights"],
+  chandelier: ["statement chandelier", "statement chandeliers"],
+  wall_lights: ["wall light", "wall lights"],
+  decorative: ["decorative light", "decorative lights"],
+};
+
+export function promptFromScene(s: Scene): string {
+  const colour = s.cct <= 2700 ? "warm white (2700 K, golden and cosy)" : s.cct <= 3000 ? "soft warm white (3000 K)" : s.cct <= 3500 ? "natural white (3500 K)" : "neutral white (4000 K, clean and crisp)";
+  const mood = s.mood === "soft" ? "soft, relaxed and intimate" : s.mood === "bright" ? "bright, crisp and energetic" : "balanced and comfortable";
+  const space = s.spaceType.replace(/_/g, " ");
+  const lines = s.groups.map((g) => {
+    const [one, many] = NOUN[g.kind];
+    const what = g.count === 1 ? `one ${one}` : `${g.count} ${many}`;
+    const aim = g.target !== "none" && g.target !== "counter" && g.kind !== "shelf_strip" ? `, aimed to light ${TARGET[g.target]}` : g.target === "counter" ? ", lighting the worktop below" : "";
+    const glow = g.kind === "cove" ? ", washing the ceiling with a soft even glow" : "";
+    return `- ${what}, ${PLACE[g.where]}${aim}${glow}.`;
+  });
+  return [
+    `Edit this photo of a ${space} to show a new lighting design installed and switched on, as a realistic interior photograph taken in the evening.`,
+    "",
+    "Keep the room exactly as it is: the same walls, windows, doors, ceiling shape, floor, furniture, objects, materials, colours, camera position and framing. Do not add, remove or move furniture or decor. Only change the lighting and add the light fittings listed below.",
+    "If the room is unfinished, keep it unfinished but show the fittings installed.",
+    "",
+    "New lighting:",
+    ...lines,
+    "",
+    `Light colour: ${colour}. Overall mood: ${mood}.`,
+    "Daylight from windows should be low (dusk), so the artificial lighting defines the scene.",
+    "Show realistic light pools, soft shadows, gentle falloff and natural reflections on surfaces. No lens flare, no glowing haze, no text, no labels, no people.",
+  ].join("\n");
+}

@@ -24,6 +24,7 @@ import { spaceLabel } from "@/lib/project/options";
 import { useWorkspace } from "@/lib/project/store";
 import { useAssetUrl } from "@/lib/project/useAssetUrl";
 import { NightPreview } from "./NightPreview";
+import { RelitView } from "./RelitView";
 
 const STYLE_CHOICES: Concept[] = ["tailored", "warm_cosy", "minimal_functional", "premium_architectural", "bright_contemporary"];
 const STYLE_LABEL: Partial<Record<Concept, string>> = { tailored: "Made for you", minimal_functional: "Minimal", premium_architectural: "Premium", bright_contemporary: "Bright" };
@@ -52,13 +53,14 @@ export function PlanStep() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [design, stale]);
 
-  const [view, setView] = useState<"night" | "photo">("night");
+  const [view, setView] = useState<"night" | "relit" | null>(null);
   const [techOpen, setTechOpen] = useState(false);
   const room = useMemo(() => resolveProjectRoom(p), [p]);
   const metrics = useMemo(() => (design ? evaluateDesign(p, design) : null), [p, design]);
   const analysis = useMemo(() => analyseSpaceRuleBased(p), [p]);
-  const photo = p.assets.find((a) => a.kind === "room_photo");
-  const photoUrl = useAssetUrl(photo?.id);
+  const roomPhotos = p.assets.filter((a) => a.kind === "room_photo");
+  // the relit photo is the first thing people see when they gave us a photo
+  const activeView = view ?? (roomPhotos.length ? "relit" : "night");
 
   if (!design || !metrics) {
     return (
@@ -174,37 +176,36 @@ export function PlanStep() {
             <Panel className="overflow-hidden">
               <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5 print:hidden">
                 <div className="flex gap-1">
-                  <ViewTab active={view === "night"} onClick={() => setView("night")} icon={<Moon className="h-3.5 w-3.5" />}>
-                    Lighting preview
-                  </ViewTab>
-                  {photo && (
-                    <ViewTab active={view === "photo"} onClick={() => setView("photo")} icon={<ImageIcon className="h-3.5 w-3.5" />}>
-                      Your photo
+                  {roomPhotos.length > 0 && (
+                    <ViewTab active={activeView === "relit"} onClick={() => setView("relit")} icon={<ImageIcon className="h-3.5 w-3.5" />}>
+                      Your room, relit
                     </ViewTab>
                   )}
+                  <ViewTab active={activeView === "night"} onClick={() => setView("night")} icon={<Moon className="h-3.5 w-3.5" />}>
+                    Where the light falls
+                  </ViewTab>
                 </div>
               </div>
-              <div className="bg-[#15130f]">
-                {view === "night" || !photoUrl ? (
-                  <NightPreview
-                    room={room}
-                    fixtures={design.fixtures}
-                    unit={unit}
-                    windows={p.space.windows}
-                    featureWall={p.space.featureWall}
-                    featureLabel={featureLabel}
-                    className="mx-auto block max-h-[460px] w-full"
-                  />
-                ) : (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={photoUrl} alt="Your room" className="mx-auto block max-h-[460px] w-full object-contain" />
-                )}
-              </div>
-              <p className="border-t border-line px-4 py-2.5 text-[12px] text-muted">
-                {view === "night" || !photoUrl
-                  ? "Top view of your room at night, showing where light falls. An illustration, not a photo-realistic render."
-                  : "Your photo. A relit version of it will appear here once image generation is connected."}
-              </p>
+              {activeView === "relit" ? (
+                <RelitView key={design.id} design={design} photos={roomPhotos} />
+              ) : (
+                <>
+                  <div className="bg-[#15130f]">
+                    <NightPreview
+                      room={room}
+                      fixtures={design.fixtures}
+                      unit={unit}
+                      windows={p.space.windows}
+                      featureWall={p.space.featureWall}
+                      featureLabel={featureLabel}
+                      className="mx-auto block max-h-[460px] w-full"
+                    />
+                  </div>
+                  <p className="border-t border-line px-4 py-2.5 text-[12px] text-muted">
+                    Top view of your room at night, showing where light falls. An illustration, not a photo-realistic render.
+                  </p>
+                </>
+              )}
             </Panel>
 
             <div className="flex flex-col gap-6">
