@@ -31,6 +31,10 @@ export const sceneSchema = z.object({
         perRow: z.number().int().min(1).max(40).optional(),
         /** for rows along a wall: distance from that wall, cm */
         fromWallCm: z.number().int().min(0).max(2000).optional(),
+        /** small grids: where each fitting is, as seen in the photo */
+        spots: z.array(z.enum(["back_left", "back_centre", "back_right", "middle_left", "centre", "middle_right", "front_left", "front_centre", "front_right"])).max(6).optional(),
+        /** distance between neighbouring fittings, cm */
+        apartCm: z.number().int().min(0).max(2000).optional(),
       }),
     )
     .max(20),
@@ -76,6 +80,25 @@ function kindOf(f: PlacedFixture, p: Project): Scene["groups"][number]["kind"] |
   }
   void p;
   return undefined;
+}
+
+type Spot = "back_left" | "back_centre" | "back_right" | "middle_left" | "centre" | "middle_right" | "front_left" | "front_centre" | "front_right";
+
+/** Where a ceiling fitting appears in the photo: back/middle/front × left/centre/right. */
+function spotOf(f: PlacedFixture, L: number, W: number, facing: Wall): Spot {
+  // depth: 0 = far wall, 1 = near the camera; lateral: 0 = left edge of the photo, 1 = right edge
+  const [depth, lateral] =
+    facing === "top" ? [f.y / W, f.x / L] : facing === "bottom" ? [1 - f.y / W, 1 - f.x / L] : facing === "left" ? [f.x / L, 1 - f.y / W] : [1 - f.x / L, f.y / W];
+  const d = depth < 0.4 ? "back" : depth > 0.6 ? "front" : "middle";
+  const l = lateral < 0.4 ? "left" : lateral > 0.6 ? "right" : "centre";
+  if (d === "middle" && l === "centre") return "centre";
+  return `${d}_${l}` as Spot;
+}
+
+function nearestGap(fs: PlacedFixture[]): number | undefined {
+  let best: number | undefined;
+  for (const a of fs) for (const b of fs) if (a !== b) best = Math.min(best ?? Infinity, Math.hypot(a.x - b.x, a.y - b.y));
+  return best;
 }
 
 /** The wall a row of fittings runs along: they share an x (left/right wall) or a y (top/bottom wall). */
@@ -167,10 +190,13 @@ export function buildScene(p: Project, design: Design): Scene {
       const rows = new Set(fs.map((f) => Math.round(f.y * 10))).size;
       const cols = new Set(fs.map((f) => Math.round(f.x * 10))).size;
       const perRow = Math.max(1, Math.round(fs.length / rows)) || cols;
-      groups.set(key, sideways ? { ...g, rows: Math.max(1, Math.round(fs.length / cols)), perRow: cols } : { ...g, rows, perRow });
+      const spots = fs.length <= 6 ? fs.map((f) => spotOf(f, L, W, facing)) : undefined;
+      const apart = nearestGap(fs);
+      const shape = sideways ? { rows: Math.max(1, Math.round(fs.length / cols)), perRow: cols } : { rows, perRow };
+      groups.set(key, { ...g, ...shape, spots: spots && new Set(spots).size === spots.length ? spots : undefined, apartCm: apart ? Math.round(apart * 100) : undefined });
     }
     const row = rowWall(fs, L, W);
-    if (row && g.where !== "ceiling_grid") {
+    if (row && g.where !== "ceiling_grid" && g.kind !== "wall_lights") {
       const d = row === "left" ? fs[0]!.x : row === "right" ? L - fs[0]!.x : row === "top" ? fs[0]!.y : W - fs[0]!.y;
       groups.set(key, { ...g, fromWallCm: Math.round(d * 100) });
     }
@@ -239,16 +265,28 @@ export function promptFromScene(s: Scene): string {
     const [one, many] = NOUN[g.kind];
     const linear = ["linear_profiles", "cove", "under_cabinet_strip", "shelf_strip", "led_strip"].includes(g.kind);
     const what = g.count === 1 ? `exactly one ${one}` : linear && g.kind !== "linear_profiles" ? `${many}` : `exactly ${g.count} ${many}`;
+    const SPOT: Record<string, string> = {
+      back_left: "toward the back on the left", back_centre: "toward the back in the middle", back_right: "toward the back on the right",
+      middle_left: "halfway back on the left", centre: "in the centre", middle_right: "halfway back on the right",
+      front_left: "near the camera on the left", front_centre: "near the camera in the middle", front_right: "near the camera on the right",
+    };
+    const single = g.count > 1 ? " Each is a single separate light — not a cluster or group of lights" : "";
+    const apart = g.apartCm ? `, about ${g.apartCm} cm apart` : "";
     const grid =
-      g.where === "ceiling_grid" && g.rows && g.perRow
-        ? g.rows === 1
-          ? ` — a single row of ${g.perRow} across the middle of the ceiling`
-          : ` — ${g.rows} rows of ${g.perRow}, rows running left to right and spaced evenly from the far wall to the near wall, each fitting set well in from the walls`
+      g.where === "ceiling_grid" && g.count > 1
+        ? g.spots
+          ? ` — one ${g.spots.map((x) => SPOT[x]).join(", one ")}${apart}.${single}`
+          : g.rows && g.perRow
+            ? ` — ${g.rows} rows of ${g.perRow}, rows running left to right, spaced evenly from the far wall to the near wall${apart}.${single}`
+            : `.${single}`
         : "";
-    const place = g.fromWallCm !== undefined ? `in a straight row about ${g.fromWallCm} cm out from ${PLACE[g.where].replace(/^(on or toward |along |near )/, "")}` : PLACE[g.where];
+    const place = g.where === "ceiling_grid" && g.spots && g.count > 1
+      ? "set into the ceiling"
+      : g.fromWallCm !== undefined ? `in a straight row about ${g.fromWallCm} cm out from ${PLACE[g.where].replace(/^(on or toward |along |near )/, "")}` : PLACE[g.where];
     const aim = g.target !== "none" && g.target !== "counter" && g.kind !== "shelf_strip" ? `, aimed to light ${TARGET[g.target]}` : g.target === "counter" ? ", lighting the worktop below" : "";
     const glow = g.kind === "cove" ? ", washing the ceiling with a soft even glow" : "";
-    return `- ${what}, ${place}${grid}${aim}${glow}.`;
+    const line = `- ${what}, ${place}${grid}${aim}${glow}`;
+    return line.endsWith(".") ? line : `${line}.`;
   });
   return [
     `Edit this photo of a ${space} to show a new lighting design installed and switched on, as a realistic interior photograph taken in the evening.`,

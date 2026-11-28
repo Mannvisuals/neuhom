@@ -14,6 +14,7 @@ import type { FixtureType } from "@/lib/project/types";
 import { Inspector } from "./Inspector";
 import { PlanCanvas } from "./PlanCanvas";
 import { PhotoView } from "./PhotoView";
+import { RelitView } from "../plan/RelitView";
 import { LayerToggles, Schedule } from "./Schedule";
 import { SummaryPanel } from "./SummaryPanel";
 import { createFixture, duplicateFixture, moveFixture, recode, resizeGroup } from "./fixtureOps";
@@ -268,7 +269,16 @@ export function DesignStudio() {
               onMove={onMove}
             />
           ) : (
-            <PhotoView photos={roomPhotos} concept={design.concept} onAddPhotos={() => setStep("photos")} />
+            roomPhotos.length ? (
+              <div className="h-full overflow-auto p-3 sm:p-5">
+                {/* no automatic visual while editing: each picture costs, so the user asks for it */}
+                <div className="overflow-hidden rounded-lg border border-line bg-surface">
+                  <RelitView design={design} photos={roomPhotos} auto={false} />
+                </div>
+              </div>
+            ) : (
+              <PhotoView photos={roomPhotos} concept={design.concept} onAddPhotos={() => setStep("photos")} />
+            )
           )}
         </div>
       </section>

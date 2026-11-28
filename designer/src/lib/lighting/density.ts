@@ -115,22 +115,29 @@ export function calculateDensityAmbient(input: DensityInput, config: EngineConfi
   const need = Math.max(1, Math.ceil(requiredLumens / fixture.lumens - 1e-9));
   const hm = mountingHeight(room, fixture.mounting, fixture.suspensionLength);
   if (hm < 0.3) throw new LightingInputError("The fitting would hang too low above the floor. Check the ceiling height.", "ceilingHeight");
-  const sMax = maxSpacing(hm, fixture.beamAngle, classifyDistribution(fixture, config), config);
+  // A soft scheme is about pools of light rather than an even wash (the cove or
+  // lamps fill in), so fittings may sit further apart.
+  const spacingRelax = brightness === "soft" ? 1.4 : 1;
+  const sMax = maxSpacing(hm, fixture.beamAngle, classifyDistribution(fixture, config), config) * spacingRelax;
+  if (spacingRelax !== 1) {
+    log.add({ id: "spacing.relaxed", label: "Fitting spacing", value: `× ${spacingRelax}`, source: "neuhom_default", note: "Soft scheme: wider spacing allowed; light is meant to fall in pools, not evenly." });
+  }
   const densityOf = (count: number) => (count * fixture.lumens) / areaSqFt / adj.total;
 
   // An even grid often rounds the count up (e.g. 3 needed → 2 × 2). If that
   // overshoots the range, step down towards the range minimum and take the
   // first count whose grid lands inside it.
   let layout = fitGrid(room.length, room.width, need, sMax, config);
-  if (densityState(densityOf(layout.count), range) === "high") {
+  const overshoot = densityOf(layout.count) > targetDensity * 1.25;
+  if (densityState(densityOf(layout.count), range) === "high" || overshoot) {
     const needMin = Math.max(1, Math.ceil((areaSqFt * range.min * adj.total) / fixture.lumens - 1e-9));
+    let best = layout;
     for (let n = need - 1; n >= needMin; n--) {
       const g = fitGrid(room.length, room.width, n, sMax, config);
-      if (densityState(densityOf(g.count), range) === "ok") {
-        layout = g;
-        break;
-      }
+      if (densityState(densityOf(g.count), range) !== "ok") continue;
+      if (Math.abs(densityOf(g.count) - targetDensity) < Math.abs(densityOf(best.count) - targetDensity) || densityState(densityOf(best.count), range) !== "ok") best = g;
     }
+    layout = best;
   }
   const achievedDensity = (layout.count * fixture.lumens) / areaSqFt;
   const effectiveDensity = achievedDensity / adj.total;

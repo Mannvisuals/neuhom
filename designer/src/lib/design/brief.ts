@@ -48,11 +48,16 @@ const has = (text: string, ...words: string[]) => words.some((w) => text.include
 
 /** Rule-based brief from the vibe text and chips — used when AI is unavailable. */
 export function ruleBrief(p: Project): DesignBrief {
-  const text = `${p.requirements.vibe ?? ""} ${(p.requirements.vibeChips ?? []).join(" ")}`.toLowerCase();
+  const raw = `${p.requirements.vibe ?? ""} ${(p.requirements.vibeChips ?? []).join(" ")}`.toLowerCase();
+  // "not so bright", "less bright", "not too white" ask for the opposite: treat them as a wish for softer light
+  const NEG = /\b(?:not|less|no|never|without|isn't|dont|don't|avoid)\s+(?:so\s+|too\s+|very\s+|that\s+|overly\s+|a\s+|much\s+)?(bright\w*|white|harsh|airy|crisp|clinical)/g;
+  const negated = NEG.test(raw);
+  const text = raw.replace(NEG, " soft ");
   const space: SpaceType = p.spaceType;
   const commercial = space === "retail" || space === "office";
-  const warm = has(text, "warm", "cosy", "cozy", "café", "cafe", "relax", "calm", "dramatic", "moody");
-  const bright = has(text, "bright", "airy", "showroom", "clean", "crisp", "white", "office");
+  const softWords = negated || has(text, "dim", "soft", "subtle", "low light", "not too much", "cosy", "cozy");
+  const warm = softWords || has(text, "warm", "café", "cafe", "relax", "calm", "dramatic", "moody");
+  const bright = !softWords && has(text, "bright", "airy", "showroom", "clean", "crisp", "white", "office");
   const premium = has(text, "premium", "luxur", "elegant", "rich", "hotel", "classy");
   const minimal = has(text, "minimal", "simple", "clean");
   const dramatic = has(text, "dramatic", "moody");
@@ -67,7 +72,7 @@ export function ruleBrief(p: Project): DesignBrief {
           ? "minimal_functional"
           : "tailored";
   const cct: DesignBriefBody["cct"] = bright && !warm ? (commercial || space === "kitchen" ? "4000" : "3500") : warm ? "2700" : "3000";
-  const brightness: DesignBriefBody["brightness"] = bright ? "bright" : warm && !premium ? "soft" : "balanced";
+  const brightness: DesignBriefBody["brightness"] = bright ? "bright" : softWords || (warm && !premium) ? "soft" : "balanced";
   const ambient: DesignBriefBody["ambient"] = space === "office" ? "panels" : has(text, "showroom", "linear", "profile") || space === "retail" ? "linear_profiles" : "downlights";
   const accent: DesignBriefBody["accent"] = minimal && !premium ? "none" : space === "retail" || has(text, "showroom", "track") ? "track" : warm || premium || dramatic ? "spots" : "none";
 

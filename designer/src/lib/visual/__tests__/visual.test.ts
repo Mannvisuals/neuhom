@@ -46,6 +46,7 @@ describe("visualisation scene", () => {
     expect(text).toMatch(new RegExp(`exactly ${spots.count} adjustable track spotlights|exactly ${spots.count} `));
     expect(text).toMatch(/cm out from/);
     expect(text).toMatch(/Do not add any other ceiling lights/);
+    expect(promptFromScene(buildScene(showroom(), generateDesign(showroom())))).not.toMatch(/2 rows of 1/);
 
     const living: Project = { ...showroom(), spaceType: "living_room", space: { ...defaultSpace(), length: { value: ft(16), unknown: false }, width: { value: ft(12), unknown: false }, ceilingHeight: { value: ft(10), unknown: false } }, requirements: defaultRequirements("living_room") };
     const ls = buildScene(living, generateDesign(living));

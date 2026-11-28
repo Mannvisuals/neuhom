@@ -14,7 +14,7 @@ import { BeforeAfter } from "./BeforeAfter";
  * The user's own photo, relit with this design. Generates automatically the
  * first time a design is shown (one image per exact design), and on request.
  */
-export function RelitView({ design, photos }: { design: Design; photos: AssetMeta[] }) {
+export function RelitView({ design, photos, auto = true }: { design: Design; photos: AssetMeta[]; auto?: boolean }) {
   const p = useWorkspace((s) => s.project)!;
   const update = useWorkspace((s) => s.update);
   const [photoId, setPhotoId] = useState(photos[0]!.id);
@@ -50,7 +50,7 @@ export function RelitView({ design, photos }: { design: Design; photos: AssetMet
   // first view of a design with this photo: create its visual automatically
   const autoKey = `${photoId}|${design.id}|${design.fixtures.length}|${design.cct}`;
   useEffect(() => {
-    if (available && !record && !busy && !tried.current.has(autoKey)) {
+    if (auto && available && !record && !busy && !tried.current.has(autoKey)) {
       tried.current.add(autoKey);
       void generate();
     }

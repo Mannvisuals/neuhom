@@ -123,6 +123,8 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
       (result.state === "ok" ? 0 : 1000) +
       (result.layout?.tooDense ? 500 : 0) +
       result.quantity * 3 +
+      // one big light in the middle of a room is glary and flat; two smaller ones read better
+      (result.quantity === 1 && result.areaSqFt > 80 ? 8 : 0) +
       (Math.abs(result.effectiveDensity - result.targetDensity) / result.targetDensity) * 20;
     if (!best || score < best.score) best = { ref, result, score };
   }
@@ -238,6 +240,9 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
     drafts.push(fromReference(ref, "task", prefs, pointOnWall(desk, room, g.length / 2, 0.6)));
     rationale.push(`A focused light above the desk on the ${wallName(desk)}.`);
   }
+
+  // ── Bedrooms: no downlight over the pillows ─────────────────────────
+  if (project.spaceType === "bedroom") keepOffBed(drafts, zoneWall("bed") ?? fw, room);
 
   // ── Accent: wall washing the feature wall ────────────────────────────
   const target = prefs.accentTarget;
@@ -384,4 +389,33 @@ function clearOfRow(drafts: { layer: string; x: number; y: number; x2?: number }
     else if (wall === "left") d.x = v;
     else d.x = Math.round((room.length - v) * 100) / 100;
   }
+}
+
+/**
+ * Bedrooms: one or two downlights go in a line at the foot of the bed
+ * (parallel to the bed wall); bigger grids keep clear of the headboard zone.
+ */
+function keepOffBed(drafts: { layer: string; x: number; y: number; x2?: number }[], bedWall: Wall, room: { length: number; width: number }) {
+  const pts = drafts.filter((d) => d.layer === "ambient" && d.x2 === undefined);
+  if (!pts.length) return;
+  const alongX = bedWall === "top" || bedWall === "bottom";
+  const depth = alongX ? room.width : room.length;
+  const span = alongX ? room.length : room.width;
+  if (pts.length > 2) {
+    clearOfRow(drafts, bedWall, room, Math.min(1.1, depth / 2));
+    return;
+  }
+  // foot of the bed: about 2.3 m out from the bed wall, but never closer than 0.7 m to the opposite wall
+  const d = Math.max(Math.min(2.3, depth - 0.7), depth / 2);
+  pts.forEach((pt, i) => {
+    const along = Math.round((((i + 0.5) * span) / pts.length) * 100) / 100;
+    const out = Math.round((bedWall === "top" || bedWall === "left" ? d : depth - d) * 100) / 100;
+    if (alongX) {
+      pt.x = along;
+      pt.y = out;
+    } else {
+      pt.x = out;
+      pt.y = along;
+    }
+  });
 }

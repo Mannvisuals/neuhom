@@ -83,3 +83,30 @@ describe("rule-based brief (no AI)", () => {
     expect(briefSchema.safeParse(withVibe("anything at all")).success).toBe(true);
   });
 });
+
+describe("cosy bedrooms (real feedback)", () => {
+  const cosy = () => {
+    const p = project({ spaceType: "bedroom" }, { featureWall: "right", length: { value: ft(12), unknown: false }, width: { value: ft(11), unknown: false } });
+    p.requirements = { ...defaultRequirements("bedroom"), vibe: "I want a more cosy look and not so bright room", vibeChips: ["Warm & cosy"] };
+    p.requirements.brief = ruleBrief(p);
+    return p;
+  };
+
+  it("reads 'not so bright' as a wish for soft light", () => {
+    const b = cosy().requirements.brief!;
+    expect(b.brightness).toBe("soft");
+    expect(b.concept).toBe("warm_cosy");
+    expect(b.cct).toBe("2700");
+  });
+
+  it("uses two downlights at the foot of the bed, none over the pillows", () => {
+    const p = cosy();
+    const d = generateDesign(p);
+    const downs = d.fixtures.filter((f) => f.layer === "ambient" && f.x2 === undefined);
+    expect(downs.length).toBe(2);
+    // bed wall is on the right: every downlight at least ~2 m out from it
+    for (const f of downs) expect(3.66 - f.x).toBeGreaterThan(1.9);
+    const m = evaluateDesign(p, d);
+    expect(m.density.effective).toBeLessThan(16);
+  });
+});

@@ -8,6 +8,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { ROOM_READING_SYSTEM, roomReadingUserText } from "@/lib/ai/prompt";
 import { analyseRequestSchema, analysisOutputSchema, type AnalyseResponse } from "@/lib/ai/roomReading";
 
@@ -78,23 +79,50 @@ export async function POST(req: Request) {
 
   const client = new Anthropic({ timeout: 55_000, maxRetries: 0 });
   const started = Date.now();
+  const effort = (process.env.NEUHOM_VISION_EFFORT as "low" | "medium") || "low";
+  const base = {
+    model: MODEL,
+    max_tokens: 16000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default" as const,
+    messages: [{ role: "user" as const, content }],
+  };
   try {
-    const response = await client.beta.messages.parse({
-      model: MODEL,
-      max_tokens: 16000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      system: [{ type: "text", text: ROOM_READING_SYSTEM, cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content }],
-      // low effort keeps a full photo reading + look comfortably inside the hosting time limit
-      output_config: { effort: (process.env.NEUHOM_VISION_EFFORT as "low" | "medium") || "low", format: betaZodOutputFormat(analysisOutputSchema) },
-    });
+    let response: { stop_reason: string | null; model: string; parsed: unknown };
+    try {
+      const r = await client.beta.messages.parse({
+        ...base,
+        system: [{ type: "text", text: ROOM_READING_SYSTEM, cache_control: { type: "ephemeral" } }],
+        // low effort keeps a full photo reading + look comfortably inside the hosting time limit
+        output_config: { effort, format: betaZodOutputFormat(analysisOutputSchema) },
+      });
+      response = { stop_reason: r.stop_reason, model: r.model, parsed: r.parsed_output };
+    } catch (err) {
+      if (!(err instanceof Anthropic.BadRequestError)) throw err;
+      // The structured-output form was rejected: ask for the same JSON in plain text and validate it here.
+      console.error("Analyse: structured request rejected, retrying as plain JSON:", err.message);
+      const r = await client.beta.messages.create({
+        ...base,
+        system: [{ type: "text", text: `${ROOM_READING_SYSTEM}\n\nReply with only one JSON object, no other text, that matches this JSON Schema:\n${JSON.stringify(z.toJSONSchema(analysisOutputSchema))}` }],
+        output_config: { effort },
+      });
+      const text = r.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+      const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
+      let parsed: unknown = null;
+      try {
+        parsed = JSON.parse(json);
+      } catch {
+        parsed = null;
+      }
+      response = { stop_reason: r.stop_reason, model: r.model, parsed };
+    }
 
     if (response.stop_reason === "refusal") {
       return reply({ ok: false, code: "refused", message: "These images couldn't be analysed. Please try different photos." }, 422);
     }
-    const parsed = analysisOutputSchema.safeParse(response.parsed_output);
+    const parsed = analysisOutputSchema.safeParse(response.parsed);
     if (!parsed.success) {
+      console.error("Analyse: output did not match the schema", parsed.error.issues.slice(0, 5));
       return reply({ ok: false, code: "failed", message: "The analysis came back incomplete. Please try again." }, 502);
     }
     const { brief, ...reading } = parsed.data;
@@ -110,7 +138,8 @@ export async function POST(req: Request) {
     }
     if (err instanceof Anthropic.BadRequestError) {
       console.error("Anthropic bad request", err.message);
-      return reply({ ok: false, code: "invalid_request", message: "Those images couldn't be processed. Try smaller JPG or PNG photos." }, 400);
+      const reason = err.message.replace(/^\d+\s*/, "").replace(/\{.*"message":"([^"]+)".*\}/, "$1").slice(0, 160);
+      return reply({ ok: false, code: "invalid_request", message: `The AI couldn't read these photos (${reason}).` }, 400);
     }
     console.error("Analyse failed", { ms: Date.now() - started }, err instanceof Anthropic.APIError ? err.status : err);
     if (err instanceof Anthropic.APIConnectionTimeoutError) {
