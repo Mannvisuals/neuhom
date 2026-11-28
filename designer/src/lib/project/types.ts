@@ -85,6 +85,8 @@ export interface SpaceDetails {
   windows: Wall[];
   /** wall with the bed / TV / counter / vanity / display, used to place task and accent lights */
   featureWall: Wall;
+  /** the plan wall that the camera faces in the first room photo (default "top") */
+  photoFacing?: Wall;
   /** kitchens: walls the counters run along (L-shape = two walls) */
   counterWalls?: Wall[];
   /** furniture and fixtures that lights should relate to */

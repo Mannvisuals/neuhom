@@ -18,6 +18,7 @@ Rules:
   · If a floor plan is provided, use the drawing as shown (top of the drawing = top) and set frame "floor_plan".
   · Otherwise assume photo 1 was taken from the doorway: the wall facing the camera is "top", the wall on the camera's left is "left", on its right is "right", and the wall behind the camera (the entrance side) is "bottom". Set frame "photo".
   · If you cannot tell, set frame "unknown" and leave lists empty / use "unsure".
+  · photo1Faces: the wall the camera is facing in room photo 1, in the same frame — always "top" with frame "photo"; with a floor plan, work out which wall of the drawing photo 1 looks at (use windows, doors and furniture to match); "unsure" if there is no room photo or you cannot tell.
   · windows: every wall with a window. entrance: the door's wall.
   · mainWall: the wall that matters most for this room (TV/feature wall in a living room, bed wall in a bedroom, the main counter wall in a kitchen, the mirror wall in a bathroom), with a few words on what it is.
   · counterWalls (kitchens only): every wall a counter runs along — an L-shaped counter is two walls.

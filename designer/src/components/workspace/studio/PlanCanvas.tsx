@@ -31,6 +31,8 @@ export interface PlanCanvasProps {
   windows: Wall[];
   featureWall: Wall;
   featureLabel: string;
+  /** when there is a room photo: the wall the camera faces, to show where the photo was taken from */
+  photoFacing?: Wall;
   counters?: Wall[];
   zones?: { id: string; kind: string; wall: Wall | "centre"; label: string }[];
   selectedId: string | null;
@@ -244,6 +246,7 @@ export function PlanCanvas(props: PlanCanvasProps) {
 
         {/* feature wall label */}
         <FeatureLabel wall={props.featureWall} label={props.featureLabel} X={X} Y={Y} room={room} />
+        {props.photoFacing && <CameraMark facing={props.photoFacing} X={X} Y={Y} room={room} />}
 
         {/* dimensions */}
         <g stroke="var(--color-muted)" strokeWidth={0.8} fill="none">
@@ -347,5 +350,37 @@ function FeatureLabel({ wall, label, X, Y, room }: { wall: Wall; label: string; 
     >
       {label.toUpperCase()}
     </text>
+  );
+}
+
+/** Small camera with a view cone, just inside the wall the photo was taken from. */
+function CameraMark({ facing, X, Y, room }: { facing: Wall; X: (m: number) => number; Y: (m: number) => number; room: ResolvedRoom }) {
+  const inset = 16;
+  const pos =
+    facing === "top"
+      ? { x: X(room.length * 0.38), y: Y(room.width) - inset, a: -90 }
+      : facing === "bottom"
+        ? { x: X(room.length * 0.38), y: Y(0) + inset, a: 90 }
+        : facing === "left"
+          ? { x: X(room.length) - inset, y: Y(room.width * 0.38), a: 180 }
+          : { x: X(0) + inset, y: Y(room.width * 0.38), a: 0 };
+  const horizontal = facing === "top" || facing === "bottom";
+  return (
+    <g pointerEvents="none" aria-label="Your photo was taken from here">
+      <g transform={`translate(${pos.x} ${pos.y}) rotate(${pos.a})`}>
+        <path d="M0 0 L34 -16 L34 16 Z" fill="var(--color-ink)" fillOpacity={0.06} stroke="var(--color-ink)" strokeOpacity={0.35} strokeDasharray="3 3" />
+        <rect x={-7} y={-5.5} width={12} height={11} rx={2} fill="var(--color-ink)" />
+        <path d="M5 -3 L9 -5 L9 5 L5 3 Z" fill="var(--color-ink)" />
+      </g>
+      <text
+        x={horizontal ? pos.x + 16 : pos.x}
+        y={horizontal ? pos.y + (facing === "top" ? -2 : 10) : pos.y + 22}
+        textAnchor={horizontal ? "start" : facing === "left" ? "end" : "start"}
+        fontSize={10}
+        fill="var(--color-muted)"
+      >
+        your photo
+      </text>
+    </g>
   );
 }

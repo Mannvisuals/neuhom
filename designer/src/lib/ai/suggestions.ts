@@ -234,6 +234,10 @@ export function applyReadingAutomatically(p: Project, r: RoomReading, brief: Des
   let next = suggestions.reduce((acc, s) => s.apply(acc), p);
   const applied = suggestions.map((s) => s.key);
 
+  // which plan wall the photo looks at, so the visual and the plan line up
+  const faces = r.layout.frame === "photo" ? "top" : r.layout.frame === "floor_plan" && r.layout.photo1Faces !== "unsure" ? r.layout.photo1Faces : undefined;
+  if (faces && next.space.photoFacing !== faces) next = { ...next, space: { ...next.space, photoFacing: faces } };
+
   // the ceiling to design for: the brief accounts for a planned false ceiling
   if (brief.ceiling !== "unsure" && brief.ceiling !== next.space.ceilingType) {
     next = mark({ ...next, space: { ...next.space, ceilingType: brief.ceiling } }, "ceiling");

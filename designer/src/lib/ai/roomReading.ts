@@ -54,6 +54,8 @@ export const roomReadingSchema = z.object({
    */
   layout: z.object({
     frame: z.enum(["floor_plan", "photo", "unknown"]),
+    /** the wall (in this frame) that the camera faces in room photo 1 */
+    photo1Faces: z.enum(["top", "right", "bottom", "left", "unsure"]),
     windows: z.array(wallEnum),
     entrance: z.enum(["top", "right", "bottom", "left", "unsure"]),
     mainWall: z.object({ wall: z.enum(["top", "right", "bottom", "left", "unsure"]), what: z.string() }),

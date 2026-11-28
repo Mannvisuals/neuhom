@@ -258,6 +258,7 @@ export function DesignStudio() {
               windows={p.space.windows}
               featureWall={p.space.featureWall}
               featureLabel={FEATURE_LABEL[p.spaceType] ?? "Feature wall"}
+              photoFacing={roomPhotos.length ? (p.space.photoFacing ?? "top") : undefined}
               counters={p.space.counterWalls}
               zones={p.space.zones}
               selectedId={selectedId}

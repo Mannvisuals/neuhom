@@ -260,6 +260,8 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
       const along = ((i + 0.5) * awg.length) / n;
       drafts.push(fromReference(ref, "accent", prefs, pointOnWall(accentWall, room, along, offset)));
     }
+    // keep the general-light grid clear of the wall-washing row: squeeze it away from that wall
+    clearOfRow(drafts, accentWall, room, offset + 0.6);
     const what = zones.find((z) => (z.kind === "tv" || z.kind === "artwork" || z.kind === target) && z.wall === accentWall)?.label;
     rationale.push(
       `${n} adjustable ${fixtureLabel(prefs.accentType).toLowerCase()}s ${Math.round(offset * 100)} cm from the ${wallName(accentWall)}${what ? ` (${what.toLowerCase()})` : ""}, aimed at about 30°, for a ${std.accentRatio.target}:1 highlight.`,
@@ -359,4 +361,27 @@ function linearProfileLayout(project: Project, room: ResolvedRoom, prefs: Resolv
     drafts,
     rationale: `${n} run${n === 1 ? "" : "s"} of ${ref.label.toLowerCase()}, ${run.toFixed(1)} m each, along the length of the room for even, glare-free general light.`,
   };
+}
+
+/**
+ * Move ambient point fittings that crowd an accent row. The grid is rescaled
+ * along the axis away from the wall, so rows stay evenly spaced.
+ */
+function clearOfRow(drafts: { layer: string; x: number; y: number; x2?: number }[], wall: Wall, room: { length: number; width: number }, minDist: number) {
+  const pts = drafts.filter((d) => d.layer === "ambient" && d.x2 === undefined);
+  if (pts.length === 0) return;
+  const depth = wall === "top" || wall === "bottom" ? room.width : room.length;
+  const dist = (d: { x: number; y: number }) => (wall === "top" ? d.y : wall === "bottom" ? room.width - d.y : wall === "left" ? d.x : room.length - d.x);
+  const ds = pts.map(dist);
+  const lo = Math.min(...ds);
+  const hi = Math.max(...ds);
+  if (lo >= minDist - 0.15 || minDist >= depth / 2) return;
+  for (const d of pts) {
+    const nd = hi - lo < 0.01 ? Math.max(lo, Math.min(minDist, depth / 2)) : minDist + ((dist(d) - lo) / (hi - lo)) * (Math.max(hi, minDist) - minDist);
+    const v = Math.round(nd * 100) / 100;
+    if (wall === "top") d.y = v;
+    else if (wall === "bottom") d.y = Math.round((room.width - v) * 100) / 100;
+    else if (wall === "left") d.x = v;
+    else d.x = Math.round((room.length - v) * 100) / 100;
+  }
 }

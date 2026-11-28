@@ -26,6 +26,43 @@ import { useWorkspace } from "@/lib/project/store";
 import { useAssetUrl } from "@/lib/project/useAssetUrl";
 import { NightPreview } from "./NightPreview";
 import { RelitView } from "./RelitView";
+import { photoWalls } from "@/lib/visual/scene";
+import type { Wall } from "@/lib/project/types";
+
+type PhotoPos = "left_wall" | "far_wall" | "right_wall" | "near_wall";
+const PHOTO_POS: { value: PhotoPos; label: string }[] = [
+  { value: "left_wall", label: "On the left" },
+  { value: "far_wall", label: "Facing the camera" },
+  { value: "right_wall", label: "On the right" },
+  { value: "near_wall", label: "Behind the camera" },
+];
+
+function PhotoWallPicker({ label, current, onPick }: { label: string; current: PhotoPos; onPick: (p: PhotoPos) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-paper px-4 py-2.5 print:hidden">
+      <span className="text-[12.5px] text-ink-2">
+        In your photo, the <span className="font-medium lowercase text-ink">{label}</span> is
+      </span>
+      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={`Where the ${label.toLowerCase()} is in your photo`}>
+        {PHOTO_POS.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={current === o.value}
+            onClick={() => onPick(o.value)}
+            className={cn(
+              "rounded-full border px-3 py-1 text-[12px] font-medium transition-colors",
+              current === o.value ? "border-ink bg-ink text-canvas" : "border-line-strong bg-surface text-ink-2 hover:text-ink",
+            )}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 const STYLE_CHOICES: Concept[] = ["tailored", "warm_cosy", "minimal_functional", "premium_architectural", "bright_contemporary"];
 const STYLE_LABEL: Partial<Record<Concept, string>> = { tailored: "Made for you", minimal_functional: "Minimal", premium_architectural: "Premium", bright_contemporary: "Bright" };
@@ -99,6 +136,17 @@ export function PlanStep() {
     if (design.edited && !confirm("Switch style? Your customised plan will be kept in Versions inside the editor.")) return;
     if (design.edited) saveVersion("Customised plan (before style change)");
     setDesign(generateDesign(p, c), `${CONCEPTS.find((x) => x.value === c)?.label} style`);
+  }
+
+  /** The user says where the feature wall is in their photo: move it in the plan and redo the design. */
+  function pickFeatureWall(pos: PhotoPos) {
+    const map = photoWalls(p.space.photoFacing);
+    const wall = (Object.keys(map) as Wall[]).find((w) => map[w] === pos)!;
+    if (!design || wall === p.space.featureWall) return;
+    const next = { ...p, space: { ...p.space, featureWall: wall } };
+    update(() => next);
+    if (design.edited) saveVersion("Customised plan (before moving the feature wall)");
+    setDesign(generateDesign(next, design.concept), "Feature wall set from your photo");
   }
 
   function refresh() {
@@ -210,7 +258,10 @@ export function PlanStep() {
                 </div>
               </div>
               {activeView === "relit" ? (
-                <RelitView key={design.id} design={design} photos={roomPhotos} />
+                <>
+                  <PhotoWallPicker label={featureLabel} current={photoWalls(p.space.photoFacing)[p.space.featureWall]} onPick={pickFeatureWall} />
+                  <RelitView key={design.id} design={design} photos={roomPhotos} />
+                </>
               ) : (
                 <>
                   <div className="bg-[#15130f]">

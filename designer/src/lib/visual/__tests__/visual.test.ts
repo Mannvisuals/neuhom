@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { defaultRequirements, defaultSpace } from "@/lib/project/options";
 import type { Project } from "@/lib/project/types";
 import { generateDesign } from "@/lib/design/generate";
-import { buildScene, promptFromScene, sceneKey, sceneSchema } from "../scene";
+import { buildScene, photoWalls, promptFromScene, sceneKey, sceneSchema } from "../scene";
 import { GET, POST } from "@/app/api/visualise/route";
 
 const ft = (v: number) => v / 3.28084;
@@ -51,6 +51,27 @@ describe("visualisation scene", () => {
     const ls = buildScene(living, generateDesign(living));
     const grid = ls.groups.find((g) => g.where === "ceiling_grid" && g.count > 1);
     if (grid) expect(grid.rows! * grid.perRow!).toBe(grid.count);
+  });
+
+  it("maps plan walls to the photo using the wall the camera faces", () => {
+    expect(photoWalls("top")).toEqual({ top: "far_wall", right: "right_wall", bottom: "near_wall", left: "left_wall" });
+    expect(photoWalls("left")).toEqual({ left: "far_wall", top: "right_wall", right: "near_wall", bottom: "left_wall" });
+    const p = showroom();
+    const facingTop = buildScene(p, generateDesign(p)).groups.find((g) => g.kind === "track_spots")!;
+    const q = { ...p, space: { ...p.space, photoFacing: "bottom" as const } };
+    const facingBottom = buildScene(q, generateDesign(q)).groups.find((g) => g.kind === "track_spots")!;
+    expect(facingTop.where).toBe("left_wall");
+    expect(facingBottom.where).toBe("right_wall");
+  });
+
+  it("keeps the downlight grid clear of the spotlight row", () => {
+    const living: Project = { ...showroom(), spaceType: "living_room", space: { ...defaultSpace(), length: { value: ft(16), unknown: false }, width: { value: ft(12), unknown: false }, ceilingHeight: { value: ft(10), unknown: false } }, requirements: { ...defaultRequirements("living_room"), vibeChips: ["Premium / luxurious"] } };
+    const d = generateDesign(living);
+    const spots = d.fixtures.filter((f) => f.layer === "accent" && f.x2 === undefined);
+    const downs = d.fixtures.filter((f) => f.layer === "ambient" && f.x2 === undefined);
+    if (!spots.length || !downs.length) return;
+    const rowY = spots[0]!.y;
+    for (const f of downs) expect(Math.abs(f.y - rowY)).toBeGreaterThan(0.45);
   });
 
   it("never passes the user's free text into the image prompt", () => {

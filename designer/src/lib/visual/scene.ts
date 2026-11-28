@@ -38,7 +38,14 @@ export const sceneSchema = z.object({
 
 export type Scene = z.infer<typeof sceneSchema>;
 
-const WALL_IN_PHOTO: Record<Wall, Scene["groups"][number]["where"]> = { top: "far_wall", left: "left_wall", right: "right_wall", bottom: "near_wall" };
+const CLOCKWISE: Wall[] = ["top", "right", "bottom", "left"];
+
+/** Where each plan wall appears in the photo, given the wall the camera faces. */
+export function photoWalls(facing: Wall = "top"): Record<Wall, "far_wall" | "right_wall" | "near_wall" | "left_wall"> {
+  const i = CLOCKWISE.indexOf(facing);
+  const at = (k: number) => CLOCKWISE[(i + k) % 4]!;
+  return { [at(0)]: "far_wall", [at(1)]: "right_wall", [at(2)]: "near_wall", [at(3)]: "left_wall" } as Record<Wall, "far_wall" | "right_wall" | "near_wall" | "left_wall">;
+}
 
 /** Which wall a fitting sits against (or is nearest to), in plan terms. */
 function nearestWall(f: PlacedFixture, L: number, W: number): Wall {
@@ -85,6 +92,10 @@ export function buildScene(p: Project, design: Design): Scene {
   const room = resolveProjectRoom(p);
   const L = room.length;
   const W = room.width;
+  const facing = p.space.photoFacing ?? "top";
+  const WALL_IN_PHOTO = photoWalls(facing);
+  // camera looking along the plan's x axis: "across" and "away" swap, and so do grid rows/columns
+  const sideways = facing === "left" || facing === "right";
   const accentRow = rowWall(design.fixtures.filter((f) => f.layer === "accent" && !isLinear(f)), L, W);
   const brief = design.concept === "tailored" ? p.requirements.brief : null;
   const accentTarget = (brief?.accentTarget ?? "feature_wall") as string;
@@ -117,7 +128,7 @@ export function buildScene(p: Project, design: Design): Scene {
         });
         break;
       case "linear_profile": {
-        const across = Math.abs((f.x2 ?? f.x) - f.x) > Math.abs((f.y2 ?? f.y) - f.y);
+        const across = Math.abs((f.x2 ?? f.x) - f.x) > Math.abs((f.y2 ?? f.y) - f.y) !== sideways;
         add({ kind: "linear_profiles", count: 1, where: across ? "ceiling_runs_across" : "ceiling_runs_away", target: "none" });
         break;
       }
@@ -155,7 +166,8 @@ export function buildScene(p: Project, design: Design): Scene {
     if (g.where === "ceiling_grid" && fs.length > 1) {
       const rows = new Set(fs.map((f) => Math.round(f.y * 10))).size;
       const cols = new Set(fs.map((f) => Math.round(f.x * 10))).size;
-      groups.set(key, { ...g, rows, perRow: Math.max(1, Math.round(fs.length / rows)) || cols });
+      const perRow = Math.max(1, Math.round(fs.length / rows)) || cols;
+      groups.set(key, sideways ? { ...g, rows: Math.max(1, Math.round(fs.length / cols)), perRow: cols } : { ...g, rows, perRow });
     }
     const row = rowWall(fs, L, W);
     if (row && g.where !== "ceiling_grid") {
