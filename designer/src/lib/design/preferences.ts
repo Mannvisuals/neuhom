@@ -17,6 +17,12 @@ export interface ResolvedPreferences {
   decorative: boolean;
   decorativeType: FixtureType;
   taskKinds: TaskKind[];
+  /** what accent light should point at (a zone kind or the main wall) */
+  accentTarget: string;
+  /** add a strip along the front of open shelves */
+  shelfStrip: boolean;
+  /** headline of the look when a brief is in use */
+  lookName?: string;
   /** human labels for task purposes */
   task: string[];
   types: FixtureType[];
@@ -68,7 +74,7 @@ export function resolvePreferences(p: Project, concept: Concept): ResolvedPrefer
   if (!recess && (ambientType === "recessed_downlight" || ambientType === "panel")) ambientType = "surface_downlight";
 
   // ── tailored defaults ──
-  let cct = req.cct === "auto" ? AMBIENCE_CCT[req.ambience] : req.cct;
+  let cct: number = req.cct === "auto" ? AMBIENCE_CCT[req.ambience] : req.cct;
   if (req.cct === "auto" && space === "bedroom" && cct > 3000) cct = 3000;
   let brightness = req.brightness;
   let wantCove = manual
@@ -116,9 +122,40 @@ export function resolvePreferences(p: Project, concept: Concept): ResolvedPrefer
       break;
   }
 
-  const taskKinds = taskKindsFor(space, req.activities);
-  const accentType: FixtureType = recess ? "cob_spot" : "track_spot";
-  const decorativeType: FixtureType = manual && selected.has("pendant") && !selected.has("chandelier") ? "pendant" : "chandelier";
+  let taskKinds = taskKindsFor(space, req.activities);
+  let accentType: FixtureType = recess ? "cob_spot" : "track_spot";
+  let decorativeType: FixtureType = manual && selected.has("pendant") && !selected.has("chandelier") ? "pendant" : "chandelier";
+  let accentTarget = "main_wall";
+  let shelfStrip = req.activities.includes("display");
+  let lookName: string | undefined;
+
+  // ── the look from a design brief ("Made for you") ──
+  const b = req.brief;
+  if (concept === "tailored" && b) {
+    lookName = b.headline;
+    cct = Number(b.cct);
+    brightness = b.brightness;
+    ambientType =
+      b.ambient === "linear_profiles"
+        ? "linear_profile"
+        : b.ambient === "panels"
+          ? recess
+            ? "panel"
+            : "surface_downlight"
+          : b.ambient === "surface_downlights" || !recess
+            ? "surface_downlight"
+            : "recessed_downlight";
+    wantCove = b.cove === "yes";
+    wantAccent = b.accent !== "none";
+    if (b.accent === "track" || !recess) accentType = "track_spot";
+    else if (b.accent === "spots") accentType = "cob_spot";
+    accentTarget = b.accentTarget;
+    wantDecorative = b.decorative !== "none";
+    if (b.decorative !== "none") decorativeType = b.decorative;
+    const extra: Record<string, TaskKind> = { under_cabinet: "counter_strip", bedside: "bedside", mirror: "mirror", reading: "reading_wall" };
+    taskKinds = [...new Set([...taskKinds, ...b.extras.filter((e) => e in extra).map((e) => extra[e]!)])];
+    shelfStrip = shelfStrip || b.extras.includes("shelf_strip");
+  }
   const types = new Set<FixtureType>([ambientType]);
   if (wantCove && cove) types.add("cove");
   if (wantAccent) types.add(accentType);
@@ -137,6 +174,9 @@ export function resolvePreferences(p: Project, concept: Concept): ResolvedPrefer
     decorative: wantDecorative,
     decorativeType,
     taskKinds,
+    accentTarget,
+    shelfStrip,
+    lookName,
     task: taskKinds.map((k) => TASK_LABEL[k]),
     types: [...types],
   };

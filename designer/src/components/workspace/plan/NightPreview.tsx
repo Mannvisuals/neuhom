@@ -50,7 +50,8 @@ export function NightPreview({
             <stop offset="1" stopColor={glow(k)} stopOpacity="0" />
           </radialGradient>
         ))}
-        <filter id="np-blur" x="-30%" y="-30%" width="160%" height="160%">
+        {/* user-space region: a horizontal line has zero-height bounds, which would clip a bbox-relative filter */}
+        <filter id="np-blur" filterUnits="userSpaceOnUse" x={0} y={0} width={vw} height={vh}>
           <feGaussianBlur stdDeviation={S * 0.18} />
         </filter>
         <clipPath id="np-room">

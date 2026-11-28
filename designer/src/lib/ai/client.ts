@@ -43,7 +43,8 @@ export function pickAssets(assets: AssetMeta[]): AssetMeta[] {
 
 export async function analyseProject(p: Project): Promise<AnalyseResponse & { imageCount?: number; skipped?: string[] }> {
   const chosen = pickAssets(p.assets);
-  if (!chosen.length) return { ok: false, code: "invalid_request", message: "Add a room photo or floor plan first." };
+  const hasVibe = !!p.requirements.vibe?.trim() || !!p.requirements.vibeChips?.length;
+  if (!chosen.length && !hasVibe) return { ok: false, code: "invalid_request", message: "Add a room photo or floor plan first." };
 
   const images: AnalyseRequest["images"] = [];
   const skipped: string[] = [];
@@ -71,11 +72,19 @@ export async function analyseProject(p: Project): Promise<AnalyseResponse & { im
     total += data.length;
     images.push({ kind: a.kind, mediaType, data });
   }
-  if (!images.length) return { ok: false, code: "invalid_request", message: `Nothing could be sent: ${skipped.join("; ") || "files are too large"}.` };
+  if (!images.length && !hasVibe) return { ok: false, code: "invalid_request", message: `Nothing could be sent: ${skipped.join("; ") || "files are too large"}.` };
 
   const body: AnalyseRequest = {
     images,
-    context: { spaceType: p.spaceType, customSpaceName: p.customSpaceName, style: p.style, city: p.city || undefined },
+    context: {
+      spaceType: p.spaceType,
+      customSpaceName: p.customSpaceName,
+      style: p.style,
+      city: p.city || undefined,
+      vibe: p.requirements.vibe?.trim() || undefined,
+      vibeChips: p.requirements.vibeChips?.length ? p.requirements.vibeChips : undefined,
+      kind: p.kind,
+    },
   };
   try {
     const res = await fetch("/api/analyse", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

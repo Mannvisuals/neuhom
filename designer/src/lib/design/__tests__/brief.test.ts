@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { defaultRequirements, defaultSpace } from "@/lib/project/options";
+import type { Project } from "@/lib/project/types";
+import { briefSchema, ruleBrief, type DesignBrief } from "../brief";
+import { evaluateDesign } from "../evaluate";
+import { generateDesign } from "../generate";
+
+const ft = (v: number) => v / 3.28084;
+function project(over: Partial<Project> = {}, space: Partial<Project["space"]> = {}): Project {
+  const spaceType = over.spaceType ?? "living_room";
+  return {
+    id: "p", name: "", spaceType, style: "modern", city: "", kind: "renovation", createdAt: 0, updatedAt: 0, step: "plan", assets: [],
+    space: { ...defaultSpace(), length: { value: ft(18), unknown: false }, width: { value: ft(13), unknown: false }, ceilingHeight: { value: ft(10), unknown: false }, ...space },
+    requirements: defaultRequirements(spaceType), analysis: null, design: null, versions: [],
+    ...over,
+  };
+}
+
+const brief = (over: Partial<DesignBrief> = {}): DesignBrief => ({
+  source: "ai",
+  ...briefSchema.parse({
+    headline: "Bright steel showroom", concept: "bright_contemporary", cct: "4000", brightness: "bright", ambient: "linear_profiles",
+    accent: "track", accentTarget: "shelves", cove: "no", decorative: "none", extras: ["shelf_strip"], ceiling: "flat_slab", rationale: ["Neutral white keeps steel looking true"],
+  }),
+  ...over,
+});
+
+describe("design brief drives the look", () => {
+  it("uses linear profiles, neutral white and track spots on the shelves for a showroom", () => {
+    const p = project(
+      { spaceType: "retail", requirements: { ...defaultRequirements("retail"), brief: brief() } },
+      { length: { value: ft(32), unknown: false }, width: { value: ft(20), unknown: false }, ceilingType: "flat_slab", zones: [{ id: "s", kind: "shelves", wall: "left", label: "Steel shelving", source: "ai" }] },
+    );
+    const d = generateDesign(p);
+    const m = evaluateDesign(p, d);
+    const ambient = d.fixtures.filter((f) => f.layer === "ambient");
+    expect(ambient.every((f) => f.type === "linear_profile")).toBe(true);
+    expect(d.cct).toBe(4000);
+    const accents = d.fixtures.filter((f) => f.layer === "accent" && f.type === "track_spot");
+    expect(accents.length).toBeGreaterThan(0);
+    expect(accents.every((f) => f.x < 1.2)).toBe(true); // aimed at the left-wall shelves
+    expect(m.state).toBe("ok");
+    expect(d.rationale[0]).toMatch(/Bright steel showroom/);
+  });
+
+  it("linear profiles stay within the Neuhom standard across room types", () => {
+    for (const s of ["living_room", "bedroom", "kitchen", "office", "retail"] as const) {
+      const p = project({ spaceType: s, requirements: { ...defaultRequirements(s), brief: brief({ concept: "tailored", brightness: "balanced" }) } });
+      expect(evaluateDesign(p, generateDesign(p)).state, s).toBe("ok");
+    }
+  });
+
+  it("other style buttons still override the brief", () => {
+    const p = project({ requirements: { ...defaultRequirements("living_room"), brief: brief() } });
+    expect(generateDesign(p, "warm_cosy").cct).toBe(2700);
+  });
+
+  it("adds a cove and chandelier when the brief asks", () => {
+    const p = project({ requirements: { ...defaultRequirements("living_room"), brief: brief({ ambient: "downlights", cove: "yes", decorative: "chandelier", cct: "2700", accent: "spots", accentTarget: "main_wall" }) } });
+    const d = generateDesign(p);
+    expect(d.fixtures.some((f) => f.type === "cove")).toBe(true);
+    expect(d.fixtures.some((f) => f.type === "chandelier")).toBe(true);
+  });
+});
+
+describe("rule-based brief (no AI)", () => {
+  const withVibe = (vibe: string, chips: string[] = [], spaceType: Project["spaceType"] = "living_room") =>
+    ruleBrief(project({ spaceType, requirements: { ...defaultRequirements(spaceType), vibe, vibeChips: chips } }));
+
+  it("reads warm and bright vibes", () => {
+    expect(withVibe("warm and cosy like a cafe").cct).toBe("2700");
+    expect(withVibe("bright and airy").brightness).toBe("bright");
+    expect(withVibe("", ["premium"]).concept).toBe("premium_architectural");
+  });
+
+  it("uses linear profiles and track for retail", () => {
+    const b = withVibe("", ["showroom"], "retail");
+    expect(b.ambient).toBe("linear_profiles");
+    expect(b.accent).toBe("track");
+  });
+
+  it("is always schema-valid", () => {
+    expect(briefSchema.safeParse(withVibe("anything at all")).success).toBe(true);
+  });
+});

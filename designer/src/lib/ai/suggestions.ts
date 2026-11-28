@@ -5,6 +5,7 @@
 import { ACTIVITIES, CEILING_TYPES, FLOOR_FINISHES, SPACE_TYPES, WALL_FINISHES, zoneLabel } from "@/lib/project/options";
 import type { Activity, Project, Wall, Zone } from "@/lib/project/types";
 import type { RoomReading } from "./roomReading";
+import type { DesignBriefBody } from "@/lib/design/brief";
 
 export interface Suggestion {
   key: string;
@@ -221,4 +222,31 @@ export function applyPlanSize(p: Project, s: PlanRoomSize): Project {
       aiFilled: [...new Set([...(p.space.aiFilled ?? []), "length", "width"])],
     },
   };
+}
+
+/**
+ * One-step flow: apply everything the AI is reasonably sure about, plus the
+ * look. Low-confidence items and a changed room type are left for the user
+ * to review under "Edit details". Never overwrites sizes the user entered.
+ */
+export function applyReadingAutomatically(p: Project, r: RoomReading, brief: DesignBriefBody): { project: Project; applied: string[] } {
+  const suggestions = buildSuggestions(r, p).filter((s) => s.recommended && s.key !== "roomType");
+  let next = suggestions.reduce((acc, s) => s.apply(acc), p);
+  const applied = suggestions.map((s) => s.key);
+
+  // the ceiling to design for: the brief accounts for a planned false ceiling
+  if (brief.ceiling !== "unsure" && brief.ceiling !== next.space.ceilingType) {
+    next = mark({ ...next, space: { ...next.space, ceilingType: brief.ceiling } }, "ceiling");
+    if (!applied.includes("ceiling")) applied.push("ceiling");
+  }
+
+  // sizes written on a floor plan, only if the user hasn't given any
+  const sizes = planSizes(r);
+  const pick = sizes.find((s) => s.matchesProject) ?? (sizes.length === 1 ? sizes[0] : undefined);
+  const userSized = (d: Project["space"]["length"]) => d.value !== null && !d.unknown && !d.approx;
+  if (pick && !userSized(next.space.length) && !userSized(next.space.width)) {
+    next = applyPlanSize(next, pick);
+    applied.push(pick.key);
+  }
+  return { project: next, applied };
 }

@@ -5,6 +5,10 @@ from the Neuhom marketing website in the repository root, which is not
 affected by anything here.
 
 ## What works today
+- **One-screen start** — room type, photo or floor plan, the feel in your own words,
+  rough size. AI reads the room and chooses the *look* (fitting families, light colour,
+  what to highlight); the Neuhom standard calculates every light. Detailed setup and the
+  layout editor remain available afterwards.
 - **Projects dashboard** — create, reopen and delete projects.
 - **Guided steps** — project basics → photos & floor plans → space details
   (with "I don't know" for any dimension) → needs → analysis → design.

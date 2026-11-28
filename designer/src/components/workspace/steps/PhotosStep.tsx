@@ -72,7 +72,7 @@ export function PhotosStep() {
 
   return (
     <StepLayout
-      eyebrow="Step 2 of 5"
+      eyebrow="Detailed setup · 2 of 4"
       title="Show us the space"
       description="Photos help you compare the room before and after. Measurements come next — photos are never used as exact dimensions."
       onBack={() => setStep("project")}

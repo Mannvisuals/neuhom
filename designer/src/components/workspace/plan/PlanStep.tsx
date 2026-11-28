@@ -134,12 +134,40 @@ export function PlanStep() {
                       active ? "border-ink bg-ink text-canvas" : "border-line-strong bg-surface text-ink-2 hover:text-ink",
                     )}
                   >
-                    {STYLE_LABEL[c] ?? meta.label}
+                    {c === "tailored" && p.requirements.brief ? p.requirements.brief.headline : STYLE_LABEL[c] ?? meta.label}
                   </button>
                 );
               })}
             </div>
           </div>
+
+          {/* ── The look (design brief) ── */}
+          {p.requirements.brief && design.concept === "tailored" && (
+            <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="eyebrow">The look</span>
+                  <div className="mt-1 font-display text-[22px] leading-tight">{p.requirements.brief.headline}</div>
+                </div>
+                <Badge tone={p.requirements.brief.source === "ai" ? "brass" : "neutral"}>
+                  {p.requirements.brief.source === "ai" ? "Chosen by AI from your photo and words" : "Chosen from your description"}
+                </Badge>
+              </div>
+              {(p.requirements.vibe || (p.requirements.vibeChips?.length ?? 0) > 0) && (
+                <p className="text-[13px] text-muted">
+                  You asked for: “{[p.requirements.vibe?.trim(), ...(p.requirements.vibeChips ?? [])].filter(Boolean).join(", ")}”
+                </p>
+              )}
+              <ul className="flex flex-col gap-1.5">
+                {p.requirements.brief.rationale.map((r, i) => (
+                  <li key={i} className="flex gap-2.5 text-[13.5px] leading-snug text-ink-2">
+                    <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-brass" />
+                    {r}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {/* ── Preview + feel ── */}
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
@@ -345,12 +373,15 @@ export function PlanStep() {
       {/* ── Action bar ── */}
       <div className="sticky bottom-0 z-20 border-t border-line bg-paper/95 backdrop-blur print:hidden">
         <div className="mx-auto flex min-h-16 max-w-[1120px] flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-8">
-          <Button variant="ghost" icon={<ArrowLeft className="h-4 w-4" />} onClick={() => setStep("needs")} className="hidden sm:inline-flex">
+          <Button variant="ghost" icon={<ArrowLeft className="h-4 w-4" />} onClick={() => setStep(p.requirements.brief ? "start" : "needs")} className="hidden sm:inline-flex">
             Back
           </Button>
           <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
             <Button variant="ghost" icon={<Download className="h-4 w-4" />} onClick={() => window.print()}>
               <span className="hidden sm:inline">Download</span> PDF
+            </Button>
+            <Button variant="ghost" onClick={() => setStep("space")}>
+              Edit details
             </Button>
             <Button variant="secondary" icon={<PencilRuler className="h-4 w-4" />} onClick={() => setStep("design")}>
               Customise

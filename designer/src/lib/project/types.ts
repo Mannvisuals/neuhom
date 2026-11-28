@@ -2,6 +2,7 @@ import type { SpaceType, WallFinish, FloorFinish, BrightnessPreference } from "@
 import type { Design } from "@/lib/design/types";
 import type { SpaceAnalysis } from "@/lib/design/analysis";
 import type { StoredReading } from "@/lib/ai/roomReading";
+import type { DesignBrief } from "@/lib/design/brief";
 
 export type DesignStyle = "minimal" | "contemporary" | "luxury" | "modern" | "traditional" | "custom";
 export type ProjectKind = "new_construction" | "renovation";
@@ -16,7 +17,14 @@ export type NaturalLight = "low" | "medium" | "high";
  * detailed editor reached from it. "analysis" is kept only so projects saved
  * by earlier versions still open (it is shown as "plan").
  */
-export type StepId = "project" | "photos" | "space" | "needs" | "analysis" | "plan" | "design";
+export type StepId = "start" | "project" | "photos" | "space" | "needs" | "analysis" | "plan" | "design";
+/** The simple flow most people use: one screen in, the design out. */
+export const QUICK_STEPS: { id: StepId; label: string }[] = [
+  { id: "start", label: "Your space" },
+  { id: "plan", label: "Your design" },
+];
+
+/** The detailed flow, reached from "Edit details". */
 export const STEPS: { id: StepId; label: string }[] = [
   { id: "project", label: "Project" },
   { id: "photos", label: "Photos" },
@@ -39,6 +47,8 @@ export interface AssetMeta {
 export interface DimensionValue {
   value: number | null;
   unknown: boolean;
+  /** picked from a size preset or typed as a guess — the result is labelled preliminary */
+  approx?: boolean;
 }
 
 export type ZoneKind =
@@ -114,6 +124,11 @@ export interface Requirements {
   autoFixtures: boolean;
   fixtures: FixtureType[];
   activities: Activity[];
+  /** the user's own words for the feel they want */
+  vibe?: string;
+  vibeChips?: string[];
+  /** the look: from the AI (photo + vibe) or rules; drives fitting families and mood */
+  brief?: DesignBrief | null;
 }
 
 export interface DesignVersion {

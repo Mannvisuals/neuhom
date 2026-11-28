@@ -8,6 +8,7 @@
  * must confirm them.
  */
 import { z } from "zod";
+import { briefSchema, type DesignBriefBody } from "@/lib/design/brief";
 
 const confidence = z.enum(["low", "medium", "high"]);
 const wallEnum = z.enum(["top", "right", "bottom", "left"]);
@@ -84,6 +85,9 @@ export const roomReadingSchema = z.object({
 
 export type RoomReading = z.infer<typeof roomReadingSchema>;
 
+/** What the model returns: the room reading plus the look (design brief). */
+export const analysisOutputSchema = roomReadingSchema.extend({ brief: briefSchema });
+
 export interface StoredReading {
   reading: RoomReading;
   model: string;
@@ -105,18 +109,20 @@ export const analyseRequestSchema = z.object({
         data: z.string().min(100).max(6_000_000),
       }),
     )
-    .min(1)
     .max(4),
   context: z.object({
     spaceType: z.string().max(40),
     customSpaceName: z.string().max(80).optional(),
     style: z.string().max(40),
     city: z.string().max(80).optional(),
+    vibe: z.string().max(600).optional(),
+    vibeChips: z.array(z.string().max(40)).max(10).optional(),
+    kind: z.enum(["new_construction", "renovation"]).optional(),
   }),
 });
 
 export type AnalyseRequest = z.infer<typeof analyseRequestSchema>;
 
 export type AnalyseResponse =
-  | { ok: true; reading: RoomReading; model: string; skipped?: string[] }
+  | { ok: true; reading: RoomReading; brief: DesignBriefBody; model: string; skipped?: string[] }
   | { ok: false; code: "not_configured" | "rate_limited" | "invalid_request" | "refused" | "failed"; message: string };

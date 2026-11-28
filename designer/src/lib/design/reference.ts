@@ -54,7 +54,10 @@ export const REFERENCE_FITTINGS: ReferenceFitting[] = [
   r({ id: "cove-5", type: "cove", label: "Cove strip 5 W/m", lumens: 500, watts: 5, beamAngle: 120, mounting: "cove", linear: true, defaultLayer: "ambient" }),
   r({ id: "cove-10", type: "cove", label: "Cove strip 10 W/m", lumens: 1000, watts: 10, beamAngle: 120, mounting: "cove", linear: true, defaultLayer: "ambient" }),
   r({ id: "cove-14", type: "cove", label: "Cove strip 14 W/m", lumens: 1400, watts: 14, beamAngle: 120, mounting: "cove", linear: true, defaultLayer: "ambient" }),
+  r({ id: "lp-6", type: "linear_profile", label: "Linear profile 6 W/m", lumens: 620, watts: 6, beamAngle: 110, mounting: "recessed", linear: true, defaultLayer: "ambient" }),
+  r({ id: "lp-10", type: "linear_profile", label: "Linear profile 10 W/m", lumens: 1030, watts: 10, beamAngle: 110, mounting: "recessed", linear: true, defaultLayer: "ambient" }),
   r({ id: "lp-15", type: "linear_profile", label: "Linear profile 15 W/m", lumens: 1500, watts: 15, beamAngle: 110, mounting: "recessed", linear: true, defaultLayer: "ambient" }),
+  r({ id: "lp-20", type: "linear_profile", label: "Linear profile 20 W/m", lumens: 2050, watts: 20, beamAngle: 110, mounting: "recessed", linear: true, defaultLayer: "ambient" }),
   // Pendants, chandeliers, wall lights
   r({ id: "pd-9", type: "pendant", label: "Pendant 9 W", lumens: 850, watts: 9, beamAngle: 90, mounting: "suspended", defaultLayer: "task" }),
   r({ id: "pd-15", type: "pendant", label: "Pendant 15 W", lumens: 1400, watts: 15, beamAngle: 90, mounting: "suspended", defaultLayer: "task" }),

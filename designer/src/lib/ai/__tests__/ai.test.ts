@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { defaultRequirements, defaultSpace } from "@/lib/project/options";
 import type { Project } from "@/lib/project/types";
 import { roomReadingSchema, type RoomReading } from "../roomReading";
+import type { DesignBriefBody } from "@/lib/design/brief";
 import { applyPlanSize, buildSuggestions, planSizes } from "../suggestions";
 import { POST, GET } from "@/app/api/analyse/route";
 
@@ -143,5 +144,36 @@ describe("/api/analyse", () => {
     const res = await POST(new Request("http://x/api/analyse", { method: "POST", headers: { "x-forwarded-for": "1.2.3.4" }, body: JSON.stringify({ images: [] }) }));
     expect(res.status).toBe(400);
     expect((await res.json()).code).toBe("invalid_request");
+  });
+});
+
+describe("automatic application (one-step flow)", () => {
+  const brief: DesignBriefBody = { headline: "Bright kitchen", concept: "bright_contemporary", cct: "4000", brightness: "bright", ambient: "downlights", accent: "none", accentTarget: "none", cove: "no", decorative: "none", extras: ["under_cabinet"], ceiling: "false_ceiling", rationale: ["x"] };
+
+  it("applies confident findings, the planned ceiling and the plan size", async () => {
+    const { applyReadingAutomatically } = await import("../suggestions");
+    const p = project({ spaceType: "kitchen", kind: "new_construction", space: { ...defaultSpace(), ceilingType: "flat_slab" } });
+    const { project: next, applied } = applyReadingAutomatically(p, reading(), brief);
+    expect(next.space.ceilingType).toBe("false_ceiling"); // brief: a false ceiling is planned
+    expect(next.space.windows).toEqual(["left"]);
+    expect(next.space.counterWalls).toEqual(["top", "left"]);
+    expect(next.space.naturalLight).toBe(p.space.naturalLight); // low confidence: left for review
+    expect(next.space.length.value).toBeCloseTo(18 / 3.28084, 4); // from the plan, user gave none
+    expect(applied).toEqual(expect.arrayContaining(["windows", "counterWalls", "zones", "ceiling", "plan-1"]));
+  });
+
+  it("never overwrites sizes the user typed", async () => {
+    const { applyReadingAutomatically } = await import("../suggestions");
+    const p = project({ space: { ...defaultSpace(), length: { value: 4, unknown: false }, width: { value: 3, unknown: false } } });
+    const { project: next } = applyReadingAutomatically(p, reading(), { ...brief, extras: [] });
+    expect(next.space.length.value).toBe(4);
+  });
+
+  it("replaces approximate preset sizes with plan sizes", async () => {
+    const { applyReadingAutomatically } = await import("../suggestions");
+    const p = project({ space: { ...defaultSpace(), length: { value: 4, unknown: false, approx: true }, width: { value: 3, unknown: false, approx: true } } });
+    const { project: next } = applyReadingAutomatically(p, reading(), { ...brief, extras: [] });
+    expect(next.space.length.value).toBeCloseTo(18 / 3.28084, 4);
+    expect(next.space.length.approx).toBeFalsy();
   });
 });

@@ -5,12 +5,13 @@ import { Check, ChevronLeft, CloudOff, Loader2 } from "lucide-react";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { cn } from "@/components/ui/primitives";
 import { useWorkspace, type SaveState } from "@/lib/project/store";
-import { STEPS, type StepId } from "@/lib/project/types";
+import { QUICK_STEPS, STEPS, type StepId } from "@/lib/project/types";
 import { ProjectStep } from "./steps/ProjectStep";
 import { PhotosStep } from "./steps/PhotosStep";
 import { SpaceStep } from "./steps/SpaceStep";
 import { NeedsStep } from "./steps/NeedsStep";
 import { PlanStep } from "./plan/PlanStep";
+import { QuickStart } from "./start/QuickStart";
 import { DesignStudio } from "./studio/DesignStudio";
 
 export function Workspace() {
@@ -36,9 +37,10 @@ export function Workspace() {
           <div className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">{project.name || "Untitled project"}</div>
           <SaveIndicator state={saveState} />
         </div>
-        <Stepper current={step === "design" ? "plan" : step} onSelect={setStep} canOpenPlan={!!project.design} />
+        <Stepper current={step === "design" ? "plan" : step} onSelect={setStep} canOpenPlan={!!project.design} detailed={DETAILED.includes(step)} />
       </header>
       <div className="flex min-h-0 flex-1 flex-col">
+        {step === "start" && <QuickStart />}
         {step === "project" && <ProjectStep />}
         {step === "photos" && <PhotosStep />}
         {step === "space" && <SpaceStep />}
@@ -72,12 +74,15 @@ function SaveIndicator({ state }: { state: SaveState }) {
   );
 }
 
-function Stepper({ current, onSelect, canOpenPlan }: { current: StepId; onSelect: (s: StepId) => void; canOpenPlan: boolean }) {
-  const idx = STEPS.findIndex((s) => s.id === current);
+const DETAILED: StepId[] = ["project", "photos", "space", "needs"];
+
+function Stepper({ current, onSelect, canOpenPlan, detailed }: { current: StepId; onSelect: (s: StepId) => void; canOpenPlan: boolean; detailed: boolean }) {
+  const steps = detailed ? STEPS : QUICK_STEPS;
+  const idx = steps.findIndex((s) => s.id === current);
   return (
     <nav aria-label="Design steps" className="overflow-x-auto px-3 sm:px-5">
       <ol className="flex h-11 min-w-max items-stretch gap-1">
-        {STEPS.map((s, i) => {
+        {steps.map((s, i) => {
           const active = s.id === current;
           const done = i < idx;
           const disabled = s.id === "plan" && !canOpenPlan && !active;
@@ -104,7 +109,7 @@ function Stepper({ current, onSelect, canOpenPlan }: { current: StepId; onSelect
                 {s.label}
                 {active && <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-ink" />}
               </button>
-              {i < STEPS.length - 1 && <span className="mx-0.5 h-px w-4 bg-line-strong" aria-hidden />}
+              {i < steps.length - 1 && <span className="mx-0.5 h-px w-4 bg-line-strong" aria-hidden />}
             </li>
           );
         })}

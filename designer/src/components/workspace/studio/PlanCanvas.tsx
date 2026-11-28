@@ -110,7 +110,7 @@ export function PlanCanvas(props: PlanCanvasProps) {
               <stop offset="1" stopColor={cctGlow(k)} stopOpacity="0" />
             </radialGradient>
           ))}
-          <filter id="cove-blur" x="-20%" y="-20%" width="140%" height="140%">
+          <filter id="cove-blur" filterUnits="userSpaceOnUse" x={0} y={0} width={size.w} height={size.h}>
             <feGaussianBlur stdDeviation={Math.max(4, scale * 0.12)} />
           </filter>
           <clipPath id="room-clip">

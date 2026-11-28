@@ -10,7 +10,7 @@ import { PlanIllustration } from "@/components/workspace/PlanIllustration";
 import { repository } from "@/lib/project/repository";
 import { blankProject } from "@/lib/project/store";
 import { SPACE_TYPES } from "@/lib/project/options";
-import { STEPS, type ProjectSummary } from "@/lib/project/types";
+import { QUICK_STEPS, STEPS, type ProjectSummary } from "@/lib/project/types";
 import { useAssetUrl } from "@/lib/project/useAssetUrl";
 
 export default function ProjectsPage() {
@@ -107,7 +107,7 @@ function EmptyState({ onCreate, creating }: { onCreate: () => void; creating: bo
 function ProjectCard({ p, onRemove }: { p: ProjectSummary; onRemove: () => void }) {
   const cover = useAssetUrl(p.coverAssetId);
   const [menu, setMenu] = useState(false);
-  const step = STEPS.find((s) => s.id === (p.step === "design" || p.step === "analysis" ? "plan" : p.step));
+  const step = [...QUICK_STEPS, ...STEPS].find((s) => s.id === (p.step === "design" || p.step === "analysis" ? "plan" : p.step));
   const space = SPACE_TYPES.find((s) => s.value === p.spaceType)?.label;
   return (
     <div className="group relative overflow-hidden rounded-lg border border-line bg-surface shadow-panel transition-[box-shadow,border-color] hover:border-line-strong hover:shadow-pop">

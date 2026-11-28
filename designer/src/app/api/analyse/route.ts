@@ -9,7 +9,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { NextResponse } from "next/server";
 import { ROOM_READING_SYSTEM, roomReadingUserText } from "@/lib/ai/prompt";
-import { analyseRequestSchema, roomReadingSchema, type AnalyseResponse } from "@/lib/ai/roomReading";
+import { analyseRequestSchema, analysisOutputSchema, type AnalyseResponse } from "@/lib/ai/roomReading";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -54,6 +54,9 @@ export async function POST(req: Request) {
   } catch {
     return reply({ ok: false, code: "invalid_request", message: "Those files couldn't be read. Try JPG or PNG photos under 4 MB." }, 400);
   }
+  if (!body.images.length && !body.context.vibe?.trim() && !body.context.vibeChips?.length) {
+    return reply({ ok: false, code: "invalid_request", message: "Add a photo or describe the feel you want." }, 400);
+  }
 
   const counts = {
     photos: body.images.filter((i) => i.kind === "room_photo").length,
@@ -82,17 +85,18 @@ export async function POST(req: Request) {
       fallbacks: "default",
       system: [{ type: "text", text: ROOM_READING_SYSTEM, cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content }],
-      output_config: { effort: "medium", format: betaZodOutputFormat(roomReadingSchema) },
+      output_config: { effort: "medium", format: betaZodOutputFormat(analysisOutputSchema) },
     });
 
     if (response.stop_reason === "refusal") {
       return reply({ ok: false, code: "refused", message: "These images couldn't be analysed. Please try different photos." }, 422);
     }
-    const parsed = roomReadingSchema.safeParse(response.parsed_output);
+    const parsed = analysisOutputSchema.safeParse(response.parsed_output);
     if (!parsed.success) {
       return reply({ ok: false, code: "failed", message: "The analysis came back incomplete. Please try again." }, 502);
     }
-    return reply({ ok: true, reading: parsed.data, model: response.model });
+    const { brief, ...reading } = parsed.data;
+    return reply({ ok: true, reading, brief, model: response.model });
   } catch (err) {
     if (err instanceof Anthropic.RateLimitError) {
       return reply({ ok: false, code: "rate_limited", message: "The AI service is busy. Please try again in a minute." }, 429);

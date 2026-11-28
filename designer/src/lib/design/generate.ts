@@ -14,6 +14,9 @@ import {
   DEFAULT_CONFIG,
   type DensityResult,
   type FixtureSpec,
+  LUMEN_DENSITY,
+  SQFT_PER_M2,
+  roomAdjustment,
   type ResolvedRoom,
 } from "@/lib/lighting";
 import type { Project, Wall, Zone } from "@/lib/project/types";
@@ -76,6 +79,8 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
   const rationale: string[] = [];
   const wallIp = std.minIpRating;
 
+  if (prefs.lookName) rationale.push(`The look: ${prefs.lookName}.`);
+
   // ── Cove (indirect ambient) ──────────────────────────────────────────
   let coveLux = 0;
   if (prefs.cove && room.length > 1.6 && room.width > 1.6) {
@@ -105,7 +110,12 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
   const targetLux = Math.round(
     Math.min(std.ambient.max, Math.max(std.ambient.min, std.ambient.target * DEFAULT_CONFIG.brightnessMultiplier[prefs.brightness])),
   );
-  const candidates = fittingsOfType(prefs.ambientType);
+  const candidates = prefs.ambientType === "linear_profile" ? [] : fittingsOfType(prefs.ambientType);
+  if (prefs.ambientType === "linear_profile") {
+    const lp = linearProfileLayout(project, room, prefs);
+    drafts.push(...lp.drafts);
+    rationale.push(lp.rationale);
+  }
   let best: { ref: ReferenceFitting; result: DensityResult; score: number } | undefined;
   for (const ref of candidates) {
     const result = calculateDensityAmbient({ room: roomInput, fixture: toSpec(ref), brightness: prefs.brightness });
@@ -230,7 +240,11 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
   }
 
   // ── Accent: wall washing the feature wall ────────────────────────────
-  const accentWall = zoneWall("tv", "artwork") ?? fw;
+  const target = prefs.accentTarget;
+  const accentWall =
+    target === "main_wall"
+      ? zoneWall("tv", "artwork") ?? fw
+      : (target !== "none" ? zoneWall(target as Zone["kind"]) : undefined) ?? zoneWall("tv", "artwork") ?? fw;
   const awg = wallGeometry(accentWall, room);
   if (prefs.accent && awg.length >= 1.5) {
     const drop = Math.max(0.6, room.ceilingHeight - 1.5);
@@ -246,7 +260,7 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
       const along = ((i + 0.5) * awg.length) / n;
       drafts.push(fromReference(ref, "accent", prefs, pointOnWall(accentWall, room, along, offset)));
     }
-    const what = zones.find((z) => (z.kind === "tv" || z.kind === "artwork") && z.wall === accentWall)?.label;
+    const what = zones.find((z) => (z.kind === "tv" || z.kind === "artwork" || z.kind === target) && z.wall === accentWall)?.label;
     rationale.push(
       `${n} adjustable ${fixtureLabel(prefs.accentType).toLowerCase()}s ${Math.round(offset * 100)} cm from the ${wallName(accentWall)}${what ? ` (${what.toLowerCase()})` : ""}, aimed at about 30°, for a ${std.accentRatio.target}:1 highlight.`,
     );
@@ -254,7 +268,7 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
 
   // Open shelves with display: a slim strip along their front edge
   const shelves = zoneWall("shelves");
-  if (shelves && hasZone("shelves") && project.requirements.activities.includes("display") && prefs.concept !== "minimal_functional") {
+  if (shelves && hasZone("shelves") && prefs.shelfStrip && prefs.concept !== "minimal_functional") {
     const g = wallGeometry(shelves, room);
     const opts = fittingsOfType("led_strip");
     const a = pointOnWall(shelves, room, 0.4, 0.15);
@@ -298,5 +312,51 @@ function roundDraft(d: Draft, room: ResolvedRoom): Draft {
     y: clampY(d.y),
     ...(d.x2 !== undefined ? { x2: clampX(d.x2) } : {}),
     ...(d.y2 !== undefined ? { y2: clampY(d.y2) } : {}),
+  };
+}
+
+/**
+ * Linear profiles as general light: parallel runs along the room's long
+ * side, sized by the Neuhom standard (lumens per sq ft). Chooses the profile
+ * output and number of runs that land inside the room's range; shortens the
+ * run if even one dim run would be too bright.
+ */
+function linearProfileLayout(project: Project, room: ResolvedRoom, prefs: ResolvedPreferences) {
+  const range = LUMEN_DENSITY[project.spaceType];
+  const areaSqFt = room.area * SQFT_PER_M2;
+  const adj = roomAdjustment(room, project.space.wallFinish).total;
+  const target = Math.min(range.max, Math.max(range.min, range.target * DEFAULT_CONFIG.brightnessMultiplier[prefs.brightness]));
+  const required = areaSqFt * target * adj;
+  const alongX = room.length >= room.width;
+  const long = alongX ? room.length : room.width;
+  const cross = alongX ? room.width : room.length;
+  const fullRun = Math.max(0.6, long - 1.0);
+
+  let best: { ref: ReferenceFitting; n: number; run: number; dev: number } | undefined;
+  const minRuns = Math.max(1, Math.ceil(cross / 2.6));
+  for (const ref of fittingsOfType("linear_profile")) {
+    const maxRuns = Math.max(minRuns, Math.ceil(required / (ref.lumens * fullRun)) + 1);
+    for (let n = minRuns; n <= maxRuns; n++) {
+      let run = fullRun;
+      // one or two dim runs would still be too bright: shorten them
+      if ((n * ref.lumens * run) / areaSqFt / adj > range.max * 1.1 && n === minRuns) run = Math.max(1.2, Math.min(fullRun, required / (ref.lumens * n)));
+      const d = (n * ref.lumens * run) / areaSqFt / adj;
+      const inRange = d >= range.min * 0.95 && d <= range.max * 1.1;
+      // in range first, then close to target, then fewer runs (cleaner ceiling)
+      const dev = (inRange ? 0 : 1000) + Math.abs(d - target) / target + n * 0.15;
+      if (!best || dev < best.dev) best = { ref, n, run, dev };
+    }
+  }
+  const { ref, n, run } = best!;
+  const drafts: Draft[] = [];
+  const start = (long - run) / 2;
+  for (let i = 0; i < n; i++) {
+    const c = ((i + 0.5) * cross) / n;
+    const seg = alongX ? { x: start, y: c, x2: start + run, y2: c } : { x: c, y: start, x2: c, y2: start + run };
+    drafts.push(fromReference(ref, "ambient", prefs, seg));
+  }
+  return {
+    drafts,
+    rationale: `${n} run${n === 1 ? "" : "s"} of ${ref.label.toLowerCase()}, ${run.toFixed(1)} m each, along the length of the room for even, glare-free general light.`,
   };
 }

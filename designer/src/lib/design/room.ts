@@ -13,7 +13,7 @@ export const canRecess = (c: CeilingType) => c === "false_ceiling" || c === "woo
 export const canCove = (c: CeilingType) => c === "false_ceiling";
 
 const dim = (d: DimensionValue): Dimension =>
-  d.unknown || d.value === null ? { source: "unknown" } : { value: d.value, source: "measured" };
+  d.unknown || d.value === null ? { source: "unknown" } : { value: d.value, source: d.approx ? "user_estimate" : "measured" };
 
 export function toRoomInput(p: Project): RoomInput {
   return {

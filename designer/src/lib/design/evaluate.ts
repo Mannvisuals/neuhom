@@ -131,7 +131,10 @@ export function evaluateDesign(project: Project, design: Design): DesignMetrics 
   // ── Neuhom standard: lumens per sq ft from ambient ceiling fittings ──
   const range = LUMEN_DENSITY[project.spaceType];
   const areaSqFt = room.area * SQFT_PER_M2;
-  const pointLm = design.fixtures.filter((f) => f.layer === "ambient" && !isLinear(f) && f.mounting !== "cove").reduce((s, f) => s + f.lumens, 0);
+  // general ceiling light: ambient fittings and linear profiles (cove excluded — it's mood light)
+  const pointLm = design.fixtures
+    .filter((f) => f.layer === "ambient" && f.mounting !== "cove" && f.type !== "cove")
+    .reduce((s, f) => s + fixtureLumens(f), 0);
   const adj = roomAdjustment(room, project.space.wallFinish).total;
   const achievedDensity = pointLm / areaSqFt;
   const effective = achievedDensity / adj;

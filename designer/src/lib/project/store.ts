@@ -44,7 +44,7 @@ export function blankProject(): Project {
     kind: "new_construction",
     createdAt: now,
     updatedAt: now,
-    step: "project",
+    step: "start",
     assets: [],
     space: defaultSpace(),
     requirements: defaultRequirements("living_room"),

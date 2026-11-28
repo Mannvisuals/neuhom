@@ -20,7 +20,9 @@ export function NeedsStep() {
   const update = useWorkspace((s) => s.update);
   const setStep = useWorkspace((s) => s.setStep);
   const r = p.requirements;
-  const set = (patch: Partial<Requirements>) => update((x) => ({ ...x, requirements: { ...x.requirements, ...patch } }));
+  // Changing these choices means the user is now steering the look themselves,
+  // so the AI/rule brief stops overriding them.
+  const set = (patch: Partial<Requirements>) => update((x) => ({ ...x, requirements: { ...x.requirements, ...patch, brief: null } }));
   const std = DEFAULT_CONFIG.standards[p.spaceType];
   const prefs = resolvePreferences(p, "tailored");
 
@@ -29,7 +31,7 @@ export function NeedsStep() {
 
   return (
     <StepLayout
-      eyebrow="Step 4 of 5"
+      eyebrow="Detailed setup · 4 of 4"
       title="How should it feel?"
       description="Choose the mood and how you'll use the space. Sensible defaults are already selected."
       onBack={() => setStep("space")}
@@ -69,6 +71,12 @@ export function NeedsStep() {
         </Panel>
       }
     >
+      {r.brief && (
+        <div className="rounded-lg border border-brass/25 bg-brass-soft/60 px-4 py-3 text-[13px] leading-snug text-brass-ink">
+          Your design currently uses the look <span className="font-semibold">“{r.brief.headline}”</span>. Changing anything below replaces it with your own choices.
+        </div>
+      )}
+
       <FormSection title="Ambience">
         <div role="radiogroup" aria-label="Ambience" className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
           {AMBIENCES.map((a) => (

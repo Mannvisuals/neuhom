@@ -199,7 +199,7 @@ export function DesignStudio() {
           />
           <div className="relative">
             <Button size="sm" variant="secondary" onClick={() => setConceptOpen((o) => !o)} aria-expanded={conceptOpen} icon={<Wand2 className="h-3.5 w-3.5 text-brass" />}>
-              {concept.label}
+              {design.concept === "tailored" && p.requirements.brief ? p.requirements.brief.headline : concept.label}
               <ChevronDown className="h-3.5 w-3.5 text-muted" />
             </Button>
             {conceptOpen && (
@@ -212,7 +212,7 @@ export function DesignStudio() {
                     onClick={() => applyConcept(c.value)}
                     className={cn("flex w-full flex-col rounded px-3 py-2 text-left hover:bg-sunken", c.value === design.concept && "bg-sunken")}
                   >
-                    <span className="text-[13px] font-medium">{c.label}</span>
+                    <span className="text-[13px] font-medium">{c.value === "tailored" && p.requirements.brief ? `${p.requirements.brief.headline} (your look)` : c.label}</span>
                     <span className="text-[11.5px] text-muted">{c.description}</span>
                   </button>
                 ))}

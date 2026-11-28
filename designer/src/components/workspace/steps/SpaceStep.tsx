@@ -52,7 +52,7 @@ export function SpaceStep() {
 
   return (
     <StepLayout
-      eyebrow="Step 3 of 5"
+      eyebrow="Detailed setup · 3 of 4"
       title={`Describe the ${spaceLabel(p).toLowerCase()}`}
       description="Measurements make the calculation accurate. If you don't know one, mark it — we'll use a typical size and clearly label the result as preliminary."
       onBack={() => setStep("photos")}

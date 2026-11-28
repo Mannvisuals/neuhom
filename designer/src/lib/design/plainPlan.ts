@@ -68,8 +68,16 @@ const NAME: Record<FixtureType, string> = {
   panel: "LED panel light",
 };
 
+const TARGET_NAME: Record<string, string> = { shelves: "shelves", artwork: "artwork", tv: "TV wall", bed: "wall behind the bed", dining_table: "dining table" };
+
+/** What accent light points at, in words. */
+export function accentTargetName(p: Project): string {
+  const t = p.design?.concept === "tailored" ? p.requirements.brief?.accentTarget : undefined;
+  return (t && TARGET_NAME[t]) || FEATURE_WALL_NAME[p.spaceType] || "feature wall";
+}
+
 function whereFor(f: PlacedFixture, p: Project): string {
-  const wall = FEATURE_WALL_NAME[p.spaceType] ?? "feature wall";
+  const wall = f.layer === "accent" ? accentTargetName(p) : FEATURE_WALL_NAME[p.spaceType] ?? "feature wall";
   switch (f.type) {
     case "cove":
       return "Hidden in the false-ceiling edge";
@@ -81,6 +89,8 @@ function whereFor(f: PlacedFixture, p: Project): string {
       return p.spaceType === "dining_room" ? "Above the dining table" : "Hanging from the ceiling";
     case "chandelier":
       return "Centre of the ceiling";
+    case "linear_profile":
+      return "Ceiling, in parallel runs";
   }
   if (f.layer === "accent") return `Ceiling, aimed at the ${wall}`;
   if (f.layer === "ambient") return "Ceiling, evenly spaced";
@@ -123,7 +133,7 @@ export function fittingList(design: Design, p: Project): PlanLine[] {
 /** One sentence per group of lights, in the order a person would read the room. */
 export function describeLights(design: Design, p: Project): { layer: Layer; text: string }[] {
   const lines = fittingList(design, p);
-  const wall = FEATURE_WALL_NAME[p.spaceType] ?? "feature wall";
+  const wall = accentTargetName({ ...p, design });
   return lines.map((l) => {
     const n = l.quantity;
     const plural = (s: string) => (n === 1 ? s : `${s}s`);
@@ -142,6 +152,8 @@ export function describeLights(design: Design, p: Project): { layer: Layer; text
         };
       case "chandelier":
         return { layer: l.layer, text: "A statement chandelier in the centre as the room's focal point." };
+      case "linear_profile":
+        return { layer: l.layer, text: "Slim linear light profiles running the length of the ceiling for even, glare-free light." };
       case "pendant":
         return { layer: l.layer, text: p.spaceType === "dining_room" ? `${n === 1 ? "A pendant" : `${n} pendants`} above the table for a warm, focused pool of light.` : `${n} ${plural("pendant")} for character and a softer mood.` };
       case "wall_light":
@@ -162,11 +174,18 @@ export function describeLights(design: Design, p: Project): { layer: Layer; text
 }
 
 export function planHeadline(design: Design, p: Project, m: DesignMetrics): string {
-  const points = m.totalFixtures;
-  const strip = m.totalLinearMetres;
-  const parts = [`${points} ${points === 1 ? "light" : "lights"}`];
-  if (strip > 0) parts.push(`${strip} m of strip lighting`);
-  return `${parts.join(" and ")} for your ${spaceLabel(p).toLowerCase()}`;
+  const lines = fittingList(design, p);
+  const pcs = lines.filter((l) => l.unit === "pcs").reduce((s, l) => s + l.quantity, 0);
+  const profileRuns = design.fixtures.filter((f) => f.type === "linear_profile").length;
+  const stripM = Math.round(lines.filter((l) => l.unit === "m" && l.type !== "linear_profile").reduce((s, l) => s + l.quantity, 0) * 10) / 10;
+  const parts: string[] = [];
+  if (profileRuns) parts.push(`${profileRuns} linear light ${profileRuns === 1 ? "run" : "runs"}`);
+  const allSpots = lines.filter((l) => l.unit === "pcs").every((l) => l.layer === "accent");
+  if (pcs) parts.push(`${pcs} ${allSpots ? (pcs === 1 ? "spotlight" : "spotlights") : pcs === 1 ? "light" : "lights"}`);
+  if (stripM) parts.push(`${stripM} m of strip lighting`);
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0] ?? "A lighting plan";
+  void m;
+  return `${list} for your ${spaceLabel(p).toLowerCase()}`;
 }
 
 /** WhatsApp message summarising the plan for Neuhom's team. */
