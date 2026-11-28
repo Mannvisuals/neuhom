@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ChevronDown, Download, ImageIcon, MessageCircle, Moon, PencilRuler, RefreshCw, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ChevronDown, Download, ImageIcon, Loader2, MessageCircle, Moon, PencilRuler, RefreshCw, TriangleAlert } from "lucide-react";
 import { DEFAULT_CONFIG } from "@/lib/lighting";
 import { Badge, Button, Panel, cn } from "@/components/ui/primitives";
 import { analyseSpaceRuleBased } from "@/lib/design/analysis";
 import { evaluateDesign } from "@/lib/design/evaluate";
 import { generateDesign } from "@/lib/design/generate";
+import { readAndChooseLook } from "@/lib/design/pipeline";
 import { designInputs } from "@/lib/design/inputs";
 import {
   FEATURE_WALL_SHORT,
@@ -55,6 +56,19 @@ export function PlanStep() {
 
   const [view, setView] = useState<"night" | "relit" | null>(null);
   const [techOpen, setTechOpen] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const update = useWorkspace((s) => s.update);
+
+  async function retryAi() {
+    setRetrying(true);
+    const next = await readAndChooseLook(p, true);
+    setRetrying(false);
+    update(() => next);
+    if (!next.aiError) {
+      if (design?.edited) saveVersion("Before AI re-read");
+      setDesign(generateDesign(next, "tailored"), "Look from AI photo reading");
+    }
+  }
   const room = useMemo(() => resolveProjectRoom(p), [p]);
   const metrics = useMemo(() => (design ? evaluateDesign(p, design) : null), [p, design]);
   const analysis = useMemo(() => analyseSpaceRuleBased(p), [p]);
@@ -155,6 +169,15 @@ export function PlanStep() {
                   {p.requirements.brief.source === "ai" ? "Chosen by AI from your photo and words" : "Chosen from your description"}
                 </Badge>
               </div>
+              {p.requirements.brief.source === "rules" && (p.aiError || p.assets.length > 0) && (
+                <div className="flex flex-wrap items-center gap-3 rounded-md bg-warn-soft px-3 py-2.5 text-[13px] text-warn print:hidden">
+                  <TriangleAlert className="h-4 w-4 shrink-0" />
+                  <span className="flex-1">{p.aiError ? `Your photo wasn't analysed: ${p.aiError}` : "Your photo wasn't analysed, so the look is based on your words only."}</span>
+                  <Button size="sm" onClick={retryAi} disabled={retrying} icon={retrying ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}>
+                    {retrying ? "Reading your photo…" : "Try AI again"}
+                  </Button>
+                </div>
+              )}
               {(p.requirements.vibe || (p.requirements.vibeChips?.length ?? 0) > 0) && (
                 <p className="text-[13px] text-muted">
                   You asked for: “{[p.requirements.vibe?.trim(), ...(p.requirements.vibeChips ?? [])].filter(Boolean).join(", ")}”

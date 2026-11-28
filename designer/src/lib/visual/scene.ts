@@ -26,6 +26,11 @@ export const sceneSchema = z.object({
         count: z.number().int().min(1).max(200),
         where,
         target: z.enum(["none", "shelves", "artwork", "tv", "bed", "dining_table", "counter", "mirror", "feature_wall"]),
+        /** for grids: rows going away from the camera × fittings per row (left to right) */
+        rows: z.number().int().min(1).max(40).optional(),
+        perRow: z.number().int().min(1).max(40).optional(),
+        /** for rows along a wall: distance from that wall, cm */
+        fromWallCm: z.number().int().min(0).max(2000).optional(),
       }),
     )
     .max(20),
@@ -39,6 +44,31 @@ const WALL_IN_PHOTO: Record<Wall, Scene["groups"][number]["where"]> = { top: "fa
 function nearestWall(f: PlacedFixture, L: number, W: number): Wall {
   const d = { left: f.x, right: L - f.x, top: f.y, bottom: W - f.y };
   return (Object.entries(d).sort((a, b) => a[1] - b[1])[0]![0] as Wall) ?? "top";
+}
+
+function kindOf(f: PlacedFixture, p: Project): Scene["groups"][number]["kind"] | undefined {
+  switch (f.type) {
+    case "recessed_downlight":
+      return "recessed_downlights";
+    case "surface_downlight":
+      return "surface_downlights";
+    case "panel":
+      return "panels";
+    case "cob_spot":
+      return "cob_spots";
+    case "track_spot":
+      return "track_spots";
+    case "pendant":
+      return "pendants";
+    case "chandelier":
+      return "chandelier";
+    case "wall_light":
+      return "wall_lights";
+    case "decorative":
+      return "decorative";
+  }
+  void p;
+  return undefined;
 }
 
 /** The wall a row of fittings runs along: they share an x (left/right wall) or a y (top/bottom wall). */
@@ -113,6 +143,27 @@ export function buildScene(p: Project, design: Design): Scene {
     }
   }
 
+  // grid shape and wall distance from the actual positions, so the picture can match the plan
+  const members = new Map<string, PlacedFixture[]>();
+  for (const f of design.fixtures) {
+    if (isLinear(f)) continue;
+    const g = [...groups.entries()].find(([, v]) => v.kind === kindOf(f, p));
+    if (g) members.set(g[0], [...(members.get(g[0]) ?? []), f]);
+  }
+  for (const [key, fs] of members) {
+    const g = groups.get(key)!;
+    if (g.where === "ceiling_grid" && fs.length > 1) {
+      const rows = new Set(fs.map((f) => Math.round(f.y * 10))).size;
+      const cols = new Set(fs.map((f) => Math.round(f.x * 10))).size;
+      groups.set(key, { ...g, rows, perRow: Math.max(1, Math.round(fs.length / rows)) || cols });
+    }
+    const row = rowWall(fs, L, W);
+    if (row && g.where !== "ceiling_grid") {
+      const d = row === "left" ? fs[0]!.x : row === "right" ? L - fs[0]!.x : row === "top" ? fs[0]!.y : W - fs[0]!.y;
+      groups.set(key, { ...g, fromWallCm: Math.round(d * 100) });
+    }
+  }
+
   return sceneSchema.parse({
     spaceType: p.spaceType,
     cct: design.cct,
@@ -174,10 +225,18 @@ export function promptFromScene(s: Scene): string {
   const space = s.spaceType.replace(/_/g, " ");
   const lines = s.groups.map((g) => {
     const [one, many] = NOUN[g.kind];
-    const what = g.count === 1 ? `one ${one}` : `${g.count} ${many}`;
+    const linear = ["linear_profiles", "cove", "under_cabinet_strip", "shelf_strip", "led_strip"].includes(g.kind);
+    const what = g.count === 1 ? `exactly one ${one}` : linear && g.kind !== "linear_profiles" ? `${many}` : `exactly ${g.count} ${many}`;
+    const grid =
+      g.where === "ceiling_grid" && g.rows && g.perRow
+        ? g.rows === 1
+          ? ` — a single row of ${g.perRow} across the middle of the ceiling`
+          : ` — ${g.rows} rows of ${g.perRow}, rows running left to right and spaced evenly from the far wall to the near wall, each fitting set well in from the walls`
+        : "";
+    const place = g.fromWallCm !== undefined ? `in a straight row about ${g.fromWallCm} cm out from ${PLACE[g.where].replace(/^(on or toward |along |near )/, "")}` : PLACE[g.where];
     const aim = g.target !== "none" && g.target !== "counter" && g.kind !== "shelf_strip" ? `, aimed to light ${TARGET[g.target]}` : g.target === "counter" ? ", lighting the worktop below" : "";
     const glow = g.kind === "cove" ? ", washing the ceiling with a soft even glow" : "";
-    return `- ${what}, ${PLACE[g.where]}${aim}${glow}.`;
+    return `- ${what}, ${place}${grid}${aim}${glow}.`;
   });
   return [
     `Edit this photo of a ${space} to show a new lighting design installed and switched on, as a realistic interior photograph taken in the evening.`,
@@ -185,8 +244,9 @@ export function promptFromScene(s: Scene): string {
     "Keep the room exactly as it is: the same walls, windows, doors, ceiling shape, floor, furniture, objects, materials, colours, camera position and framing. Do not add, remove or move furniture or decor. Only change the lighting and add the light fittings listed below.",
     "If the room is unfinished, keep it unfinished but show the fittings installed.",
     "",
-    "New lighting:",
+    "New lighting — add exactly these fittings, in these positions, and nothing else:",
     ...lines,
+    "Do not add any other ceiling lights, downlights, spotlights, tracks, lamps or fixtures beyond this list. Remove or switch off any existing light fittings that are not in the list.",
     "",
     `Light colour: ${colour}. Overall mood: ${mood}.`,
     "Daylight from windows should be low (dusk), so the artificial lighting defines the scene.",

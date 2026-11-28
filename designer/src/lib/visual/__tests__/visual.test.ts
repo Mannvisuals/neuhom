@@ -35,6 +35,24 @@ describe("visualisation scene", () => {
     expect(text).toMatch(/neutral white \(4000 K/);
   });
 
+  it("states exact counts, grid shape and wall distance so the image matches the plan", () => {
+    const p = showroom();
+    const d = generateDesign(p);
+    const scene = buildScene(p, d);
+    const text = promptFromScene(scene);
+    const spots = scene.groups.find((g) => g.kind === "track_spots")!;
+    expect(spots.count).toBe(d.fixtures.filter((f) => f.type === "track_spot").length);
+    expect(spots.fromWallCm).toBeGreaterThan(0);
+    expect(text).toMatch(new RegExp(`exactly ${spots.count} adjustable track spotlights|exactly ${spots.count} `));
+    expect(text).toMatch(/cm out from/);
+    expect(text).toMatch(/Do not add any other ceiling lights/);
+
+    const living: Project = { ...showroom(), spaceType: "living_room", space: { ...defaultSpace(), length: { value: ft(16), unknown: false }, width: { value: ft(12), unknown: false }, ceilingHeight: { value: ft(10), unknown: false } }, requirements: defaultRequirements("living_room") };
+    const ls = buildScene(living, generateDesign(living));
+    const grid = ls.groups.find((g) => g.where === "ceiling_grid" && g.count > 1);
+    if (grid) expect(grid.rows! * grid.perRow!).toBe(grid.count);
+  });
+
   it("never passes the user's free text into the image prompt", () => {
     const p = showroom();
     const text = promptFromScene(buildScene(p, generateDesign(p)));

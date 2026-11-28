@@ -85,6 +85,6 @@ export function ruleBrief(p: Project): DesignBrief {
     decorative: premium && (space === "living_room" || space === "dining_room" || space === "hospitality") ? (space === "dining_room" ? "pendant" : "chandelier") : "none",
     extras: [],
     ceiling: "unsure",
-    rationale: ["Chosen from the feel you described. Connect AI analysis for a look tailored to your photo."],
+    rationale: ["Chosen from the feel you described."],
   };
 }

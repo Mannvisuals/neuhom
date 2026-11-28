@@ -14,7 +14,9 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 
-const MODEL = process.env.GEMINI_IMAGE_MODEL || "gemini-3.1-flash-image";
+/** Higher-quality image model by default; falls back to the fast one if unavailable. */
+const MODEL = process.env.GEMINI_IMAGE_MODEL || "gemini-3-pro-image";
+const FALLBACK_MODEL = process.env.GEMINI_IMAGE_FALLBACK_MODEL || "gemini-3.1-flash-image";
 const WINDOW_MS = 60 * 60 * 1000;
 const MAX_PER_WINDOW = Number(process.env.NEUHOM_RENDERS_PER_HOUR || 8);
 const hits = new Map<string, number[]>();
@@ -69,11 +71,27 @@ export async function POST(req: Request) {
 
   try {
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-    const response = await ai.models.generateContent({
-      model: MODEL,
-      contents: [{ role: "user", parts: [{ inlineData: { mimeType: body.image.mediaType, data: body.image.data } }, { text: promptFromScene(body.scene) }] }],
-      config: { responseModalities: [Modality.TEXT, Modality.IMAGE], imageConfig: { aspectRatio } },
-    });
+    const request = (model: string) =>
+      ai.models.generateContent({
+        model,
+        contents: [{ role: "user", parts: [{ inlineData: { mimeType: body.image.mediaType, data: body.image.data } }, { text: promptFromScene(body.scene) }] }],
+        config: { responseModalities: [Modality.TEXT, Modality.IMAGE], imageConfig: { aspectRatio } },
+      });
+    let used = MODEL;
+    let response;
+    try {
+      response = await request(MODEL);
+    } catch (err) {
+      const status = (err as { status?: number })?.status;
+      // model name not available on this key/region: use the fast model instead
+      if ((status === 404 || status === 400) && FALLBACK_MODEL !== MODEL) {
+        console.warn("Visualise: falling back from", MODEL, "status", status);
+        used = FALLBACK_MODEL;
+        response = await request(FALLBACK_MODEL);
+      } else {
+        throw err;
+      }
+    }
     const parts = response.candidates?.[0]?.content?.parts ?? [];
     const img = parts.find((pt) => pt.inlineData?.data);
     if (!img?.inlineData?.data) {
@@ -81,7 +99,7 @@ export async function POST(req: Request) {
       console.error("Visualise: no image returned", reason);
       return reply({ ok: false, code: reason && /SAFETY|BLOCK|PROHIBIT/i.test(String(reason)) ? "blocked" : "failed", message: "The visual couldn't be created for this photo. Try another photo of the room." }, 502);
     }
-    return reply({ ok: true, image: img.inlineData.data, mediaType: img.inlineData.mimeType || "image/png", model: MODEL });
+    return reply({ ok: true, image: img.inlineData.data, mediaType: img.inlineData.mimeType || "image/png", model: used });
   } catch (err) {
     const status = (err as { status?: number })?.status;
     console.error("Visualise failed", status, err instanceof Error ? err.message : err);

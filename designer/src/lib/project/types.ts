@@ -155,6 +155,8 @@ export interface Project {
   analysis: SpaceAnalysis | null;
   /** relit photos: one per exact design (scene key) */
   renders?: RenderRecord[];
+  /** why the last AI reading failed, shown on the plan with a retry */
+  aiError?: string | null;
   /** latest AI photo/floor-plan reading, if the user ran one */
   aiReading?: StoredReading | null;
   design: Design | null;

@@ -4,9 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Check, FileText, ImagePlus, Loader2, Sparkles, Trash2, Upload } from "lucide-react";
 import type { SpaceType } from "@/lib/lighting";
 import { Button, Chip, Field, NumberInput, Panel, TextInput, cn } from "@/components/ui/primitives";
-import { analyseProject } from "@/lib/ai/client";
-import { applyReadingAutomatically } from "@/lib/ai/suggestions";
-import { VIBE_CHIPS, ruleBrief } from "@/lib/design/brief";
+import { VIBE_CHIPS } from "@/lib/design/brief";
+import { readAndChooseLook } from "@/lib/design/pipeline";
 import { generateDesign, newId } from "@/lib/design/generate";
 import { fromDisplay } from "@/lib/design/room";
 import { SPACE_TYPES, defaultRequirements, spaceLabel } from "@/lib/project/options";
@@ -114,26 +113,8 @@ export function QuickStart() {
     let proj = withSize({ ...p, name: p.name.trim() || `${spaceLabel(p)}${p.city ? ` · ${p.city}` : ""}` });
     update(() => proj);
 
-    const canUseAi = aiOn && (proj.assets.length > 0 || !!req.vibe?.trim() || chips.length > 0);
-    if (canUseAi) {
-      setPhase(proj.assets.length ? "reading" : "look");
-      const res = await analyseProject(proj);
-      if (res.ok) {
-        setPhase("look");
-        const { project: applied, applied: keys } = applyReadingAutomatically(proj, res.reading, res.brief);
-        proj = {
-          ...applied,
-          aiReading: { reading: res.reading, model: res.model, createdAt: Date.now(), imageCount: res.imageCount ?? 0, applied: keys, dismissed: [] },
-          requirements: { ...applied.requirements, brief: { ...res.brief, source: "ai" } },
-        };
-      } else {
-        setNotice(res.code === "rate_limited" ? res.message : "AI couldn't read this time, so the look was chosen from your description.");
-        proj = { ...proj, requirements: { ...proj.requirements, brief: ruleBrief(proj) } };
-      }
-    } else {
-      setPhase("look");
-      proj = { ...proj, requirements: { ...proj.requirements, brief: ruleBrief(proj) } };
-    }
+    proj = await readAndChooseLook(proj, !!aiOn, setPhase);
+    if (proj.aiError) setNotice(proj.aiError);
 
     setPhase("calculating");
     update(() => proj);

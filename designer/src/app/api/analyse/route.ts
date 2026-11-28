@@ -76,7 +76,8 @@ export async function POST(req: Request) {
   }
   content.push({ type: "text", text: roomReadingUserText(body.context, counts) });
 
-  const client = new Anthropic();
+  const client = new Anthropic({ timeout: 55_000, maxRetries: 0 });
+  const started = Date.now();
   try {
     const response = await client.beta.messages.parse({
       model: MODEL,
@@ -85,7 +86,8 @@ export async function POST(req: Request) {
       fallbacks: "default",
       system: [{ type: "text", text: ROOM_READING_SYSTEM, cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content }],
-      output_config: { effort: "medium", format: betaZodOutputFormat(analysisOutputSchema) },
+      // low effort keeps a full photo reading + look comfortably inside the hosting time limit
+      output_config: { effort: (process.env.NEUHOM_VISION_EFFORT as "low" | "medium") || "low", format: betaZodOutputFormat(analysisOutputSchema) },
     });
 
     if (response.stop_reason === "refusal") {
@@ -96,6 +98,7 @@ export async function POST(req: Request) {
       return reply({ ok: false, code: "failed", message: "The analysis came back incomplete. Please try again." }, 502);
     }
     const { brief, ...reading } = parsed.data;
+    console.log("Analyse ok", { ms: Date.now() - started, images: body.images.length, model: response.model });
     return reply({ ok: true, reading, brief, model: response.model });
   } catch (err) {
     if (err instanceof Anthropic.RateLimitError) {
@@ -109,7 +112,10 @@ export async function POST(req: Request) {
       console.error("Anthropic bad request", err.message);
       return reply({ ok: false, code: "invalid_request", message: "Those images couldn't be processed. Try smaller JPG or PNG photos." }, 400);
     }
-    console.error("Analyse failed", err instanceof Anthropic.APIError ? err.status : err);
+    console.error("Analyse failed", { ms: Date.now() - started }, err instanceof Anthropic.APIError ? err.status : err);
+    if (err instanceof Anthropic.APIConnectionTimeoutError) {
+      return reply({ ok: false, code: "failed", message: "Reading the photos took too long. Try again with one or two photos." }, 504);
+    }
     return reply({ ok: false, code: "failed", message: "Something went wrong while analysing. Please try again." }, 502);
   }
 }
