@@ -47,7 +47,7 @@ export function AiReadingPanel() {
     update((x) => ({
       ...x,
       aiReading: { reading: res.reading, model: res.model, createdAt: Date.now(), imageCount: res.imageCount ?? 0, applied: [], dismissed: [] },
-      requirements: { ...x.requirements, brief: { ...res.brief, source: "ai" } },
+      requirements: { ...x.requirements, brief: res.brief ? { ...res.brief, source: "ai" } : x.requirements.brief },
     }));
   }
 

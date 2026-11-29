@@ -10,7 +10,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ROOM_READING_SYSTEM, roomReadingUserText } from "@/lib/ai/prompt";
-import { analyseRequestSchema, analysisOutputSchema, type AnalyseResponse } from "@/lib/ai/roomReading";
+import { analyseRequestSchema, analysisOutputSchema, repairAnalysis, type AnalyseResponse } from "@/lib/ai/roomReading";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -120,12 +120,16 @@ export async function POST(req: Request) {
     if (response.stop_reason === "refusal") {
       return reply({ ok: false, code: "refused", message: "These images couldn't be analysed. Please try different photos." }, 422);
     }
-    const parsed = analysisOutputSchema.safeParse(response.parsed);
-    if (!parsed.success) {
-      console.error("Analyse: output did not match the schema", parsed.error.issues.slice(0, 5));
-      return reply({ ok: false, code: "failed", message: "The analysis came back incomplete. Please try again." }, 502);
+    if (response.parsed === null || typeof response.parsed !== "object") {
+      console.error("Analyse: no usable JSON in the answer", { stop: response.stop_reason });
+      return reply({ ok: false, code: "failed", message: `The analysis came back empty (${response.stop_reason ?? "no reason given"}). Please try again.` }, 502);
     }
-    const { brief, ...reading } = parsed.data;
+    const { data, filled } = repairAnalysis(response.parsed);
+    if (filled.length) console.warn("Analyse: filled fields the model left out or got wrong", filled.slice(0, 20));
+    const parsed = { data };
+    const { brief: aiBrief, ...reading } = parsed.data;
+    // a look with guessed style fields is worse than the rule-based one
+    const brief = filled.some((f) => f.startsWith("enum:brief.")) ? null : aiBrief;
     console.log("Analyse ok", { ms: Date.now() - started, images: body.images.length, model: response.model });
     return reply({ ok: true, reading, brief, model: response.model });
   } catch (err) {

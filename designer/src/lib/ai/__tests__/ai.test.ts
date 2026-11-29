@@ -1,3 +1,4 @@
+import { repairAnalysis } from "../roomReading";
 import { afterEach, describe, expect, it } from "vitest";
 import { defaultRequirements, defaultSpace } from "@/lib/project/options";
 import type { Project } from "@/lib/project/types";
@@ -176,5 +177,32 @@ describe("automatic application (one-step flow)", () => {
     const { project: next } = applyReadingAutomatically(p, reading(), { ...brief, extras: [] });
     expect(next.space.length.value).toBeCloseTo(18 / 3.28084, 4);
     expect(next.space.length.approx).toBeFalsy();
+  });
+});
+
+describe("repairAnalysis", () => {
+  it("keeps what is valid and fills the rest instead of failing", () => {
+    const messy = {
+      roomType: { value: "Bedroom", confidence: "high" },
+      ceiling: { value: "false ceiling", confidence: "medium" },
+      walls: "white",
+      features: [{ kind: "bed", description: "double bed", accentWorthy: true }, { kind: "wardrobe", description: "x", accentWorthy: false }],
+      activities: ["reading", "sleeping"],
+      layout: { frame: "photo", windows: ["top"], mainWall: { wall: "left", what: "bed headboard" }, zones: [{ kind: "bed", wall: "left", description: "bed" }] },
+      existingLights: { description: "cove and downlights", ceilingPoints: "9" },
+      brief: { headline: "Warm calm bedroom", concept: "warm_cosy", cct: "2700", brightness: "soft", ambient: "downlights", accent: "spots", accentTarget: "bed", cove: "yes", decorative: "none", extras: ["bedside"], ceiling: "false_ceiling", rationale: ["Soft and warm"] },
+    };
+    const { data, filled } = repairAnalysis(messy);
+    expect(data.roomType.value).toBe("bedroom");
+    expect(data.ceiling.value).toBe("false_ceiling");
+    expect(data.ceiling.evidence).toBe("");
+    expect(data.walls.value).toBe("unsure");
+    expect(data.features.map((f) => f.kind)).toEqual(["bed"]);
+    expect(data.activities).toEqual(["reading"]);
+    expect(data.layout.mainWall.wall).toBe("left");
+    expect(data.layout.photo1Faces).toBe("unsure");
+    expect(data.existingLights.ceilingPoints).toBe(9);
+    expect(data.brief.concept).toBe("warm_cosy");
+    expect(filled.length).toBeGreaterThan(0);
   });
 });

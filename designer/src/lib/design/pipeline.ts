@@ -24,11 +24,12 @@ export async function readAndChooseLook(p: Project, aiOn: boolean, onPhase?: (ph
     return { ...p, aiError: res.message, requirements: { ...p.requirements, brief: ruleBrief(p) } };
   }
   onPhase?.("look");
-  const { project: applied, applied: keys } = applyReadingAutomatically(p, res.reading, res.brief);
+  const look = res.brief ?? { ...ruleBrief(p), source: undefined };
+  const { project: applied, applied: keys } = applyReadingAutomatically(p, res.reading, look);
   return {
     ...applied,
     aiError: null,
     aiReading: { reading: res.reading, model: res.model, createdAt: Date.now(), imageCount: res.imageCount ?? 0, applied: keys, dismissed: [] },
-    requirements: { ...applied.requirements, brief: { ...res.brief, source: "ai" } },
+    requirements: { ...applied.requirements, brief: res.brief ? { ...res.brief, source: "ai" } : ruleBrief(applied) },
   };
 }

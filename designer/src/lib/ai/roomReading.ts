@@ -126,5 +126,72 @@ export const analyseRequestSchema = z.object({
 export type AnalyseRequest = z.infer<typeof analyseRequestSchema>;
 
 export type AnalyseResponse =
-  | { ok: true; reading: RoomReading; brief: DesignBriefBody; model: string; skipped?: string[] }
+  | { ok: true; reading: RoomReading; /** null when the look came back unusable: use the rule-based look */ brief: DesignBriefBody | null; model: string; skipped?: string[] }
   | { ok: false; code: "not_configured" | "rate_limited" | "invalid_request" | "refused" | "failed"; message: string };
+
+/**
+ * Lenient reading: keep every part of the model's answer that is valid and
+ * fill the rest with neutral values ("unsure", empty lists), instead of
+ * throwing the whole reading away over one odd field. Returns the paths
+ * that had to be filled, so the caller can log them.
+ */
+export function repairAnalysis(raw: unknown): { data: z.infer<typeof analysisOutputSchema>; filled: string[] } {
+  const filled: string[] = [];
+  const data = repair(analysisOutputSchema, raw, "", filled) as z.infer<typeof analysisOutputSchema>;
+  return { data: analysisOutputSchema.parse(data), filled };
+}
+
+function normaliseEnum(v: unknown, options: readonly string[]): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const k = v.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  return options.find((o) => o === k);
+}
+
+function repair(schema: z.ZodType, value: unknown, path: string, filled: string[]): unknown {
+  if (schema.safeParse(value).success) return value;
+  if (schema instanceof z.ZodNullable) {
+    const inner = schema.unwrap() as z.ZodType;
+    if (value !== undefined && value !== null && inner.safeParse(value).success) return value;
+    if (typeof value === "string" && inner instanceof z.ZodNumber && !Number.isNaN(Number(value))) return inner.safeParse(Number(value)).success ? Number(value) : null;
+    if (value !== null && value !== undefined) filled.push(path);
+    return null;
+  }
+  if (schema instanceof z.ZodObject) {
+    const src = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+    const out: Record<string, unknown> = {};
+    for (const [key, sub] of Object.entries(schema.shape as Record<string, z.ZodType>)) out[key] = repair(sub, src[key], path ? `${path}.${key}` : key, filled);
+    return out;
+  }
+  if (schema instanceof z.ZodArray) {
+    const el = schema.element as z.ZodType;
+    if (!Array.isArray(value)) {
+      if (value !== undefined) filled.push(path);
+      return [];
+    }
+    const kept = value.map((item) => {
+      if (el.safeParse(item).success) return item;
+      if (el instanceof z.ZodEnum) return normaliseEnum(item, el.options as string[]);
+      if (el instanceof z.ZodObject) {
+        // drop list items whose kind/category had to be guessed; a missing description is fine
+        const local: string[] = [];
+        const fixed = repair(el, item, path, local);
+        return el.safeParse(fixed).success && !local.some((l) => l.startsWith("enum:")) ? fixed : undefined;
+      }
+      return undefined;
+    });
+    if (kept.some((k) => k === undefined)) filled.push(path);
+    return kept.filter((k) => k !== undefined);
+  }
+  if (schema instanceof z.ZodEnum) {
+    const options = schema.options as string[];
+    const norm = normaliseEnum(value, options);
+    if (norm) return norm;
+    filled.push(`enum:${path}`);
+    return options.includes("unsure") ? "unsure" : options.includes("none") ? "none" : options[0];
+  }
+  filled.push(path);
+  if (schema instanceof z.ZodString) return typeof value === "number" || typeof value === "boolean" ? String(value) : "";
+  if (schema instanceof z.ZodBoolean) return value === "true" ? true : false;
+  if (schema instanceof z.ZodNumber) return 0;
+  return value;
+}
