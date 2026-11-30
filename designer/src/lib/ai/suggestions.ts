@@ -169,7 +169,7 @@ export function buildSuggestions(r: RoomReading, p: Project): Suggestion[] {
         out.push({
           key: "rows",
           label: "Rows",
-          value: rows.map((r) => `${r.count} ${r.kind === "desks" ? "desk" : r.kind.replace(/s$/, "")} row${r.count === 1 ? "" : "s"} running ${r.runs === "left_to_right" ? "left to right" : "front to back"}${r.at ? ` (${r.at.y === "top" ? "back" : r.at.y === "bottom" ? "front" : "middle"}${r.at.x === "centre" ? "" : ` ${r.at.x}`})` : ""}`).join(", "),
+          value: rows.map((r) => `${r.count} ${r.kind === "desks" ? "desk" : r.kind.replace(/s$/, "")} row${r.count === 1 ? "" : "s"} running ${r.runs === "left_to_right" ? "left to right" : "front to back"}`).join(", "),
           confidence: "medium",
           recommended: true,
           apply: (x) => mark({ ...x, space: { ...x.space, rows } }, "rows"),
