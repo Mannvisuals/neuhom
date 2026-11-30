@@ -275,14 +275,7 @@ const NOUN: Record<Scene["groups"][number]["kind"], [string, string]> = {
   decorative: ["decorative light", "decorative lights"],
 };
 
-/** The plan's fitting lines ("- exactly 4 ..."), as used in the picture prompt. */
-export function fittingLines(s: Scene): string[] {
-  return promptFromScene(s)
-    .split("\n")
-    .filter((l) => l.startsWith("- "));
-}
-
-export function promptFromScene(s: Scene, fixes: string[] = []): string {
+export function promptFromScene(s: Scene): string {
   const colour = s.cct <= 2700 ? "warm white (2700 K, golden and cosy)" : s.cct <= 3000 ? "soft warm white (3000 K)" : s.cct <= 3500 ? "natural white (3500 K)" : "neutral white (4000 K, clean and crisp)";
   const mood = s.mood === "soft" ? "soft, relaxed and intimate" : s.mood === "bright" ? "bright, crisp and energetic" : "balanced and comfortable";
   const space = s.spaceType.replace(/_/g, " ");
@@ -328,7 +321,6 @@ export function promptFromScene(s: Scene, fixes: string[] = []): string {
     "New lighting — add exactly these fittings, in these positions, and nothing else:",
     ...lines,
     "Do not add any other ceiling lights, downlights, spotlights, tracks, lamps or fixtures beyond this list. Remove or switch off any existing light fittings that are not in the list.",
-    ...(fixes.length ? ["", "A check of an earlier attempt found these problems. Make sure the new picture gets them right:", ...fixes.map((f) => `- ${f.replace(/\s+/g, " ").slice(0, 200)}`)] : []),
     "",
     `Light colour: ${colour}. Overall mood: ${mood}.`,
     "Daylight from windows should be low (dusk), so the artificial lighting defines the scene.",

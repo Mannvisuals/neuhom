@@ -9,7 +9,6 @@ import { GoogleGenAI, Modality } from "@google/genai";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { promptFromScene, sceneSchema } from "@/lib/visual/scene";
-import { verifyFixes } from "@/lib/visual/sign";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -36,9 +35,6 @@ const requestSchema = z.object({
   image: z.object({ mediaType: z.enum(["image/jpeg", "image/png", "image/webp"]), data: z.string().min(100).max(3_500_000) }),
   aspect: z.number().positive().max(5),
   scene: sceneSchema,
-  /** fixes from /api/check-visual for a second attempt */
-  fixes: z.array(z.string().max(200)).max(4).optional(),
-  fixesToken: z.string().max(100).optional(),
 });
 
 export type VisualiseResponse =
@@ -71,9 +67,6 @@ export async function POST(req: Request) {
   } catch {
     return reply({ ok: false, code: "invalid_request", message: "That photo couldn't be read. Try a JPG or PNG." }, 400);
   }
-  if (body.fixes?.length && !verifyFixes(body.fixes, body.fixesToken)) {
-    return reply({ ok: false, code: "invalid_request", message: "That correction couldn't be verified." }, 400);
-  }
   const aspectRatio = ASPECTS.reduce((best, a) => (Math.abs(a[1] - body.aspect) < Math.abs(best[1] - body.aspect) ? a : best))[0];
 
   try {
@@ -81,7 +74,7 @@ export async function POST(req: Request) {
     const request = (model: string) =>
       ai.models.generateContent({
         model,
-        contents: [{ role: "user", parts: [{ inlineData: { mimeType: body.image.mediaType, data: body.image.data } }, { text: promptFromScene(body.scene, body.fixes ?? []) }] }],
+        contents: [{ role: "user", parts: [{ inlineData: { mimeType: body.image.mediaType, data: body.image.data } }, { text: promptFromScene(body.scene) }] }],
         config: { responseModalities: [Modality.TEXT, Modality.IMAGE], imageConfig: { aspectRatio } },
       });
     let used = MODEL;
