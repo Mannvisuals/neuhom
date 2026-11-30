@@ -231,6 +231,16 @@ export function PlanStep() {
                   You asked for: “{[p.requirements.vibe?.trim(), ...(p.requirements.vibeChips ?? [])].filter(Boolean).join(", ")}”
                 </p>
               )}
+              {!!p.requirements.brief.honoured?.length && (
+                <div className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
+                  <span className="text-muted">Kept exactly as you asked:</span>
+                  {p.requirements.brief.honoured.map((h) => (
+                    <Badge key={h} tone="brass">
+                      {h}
+                    </Badge>
+                  ))}
+                </div>
+              )}
               <ul className="flex flex-col gap-1.5">
                 {p.requirements.brief.rationale.map((r, i) => (
                   <li key={i} className="flex gap-2.5 text-[13.5px] leading-snug text-ink-2">

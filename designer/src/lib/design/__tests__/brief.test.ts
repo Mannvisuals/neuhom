@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultRequirements, defaultSpace } from "@/lib/project/options";
 import type { Project } from "@/lib/project/types";
-import { briefSchema, ruleBrief, type DesignBrief } from "../brief";
+import { briefSchema, honourAsks, ruleBrief, type DesignBrief } from "../brief";
 import { evaluateDesign } from "../evaluate";
 import { generateDesign } from "../generate";
 
@@ -108,5 +108,40 @@ describe("cosy bedrooms (real feedback)", () => {
     for (const f of downs) expect(3.66 - f.x).toBeGreaterThan(1.9);
     const m = evaluateDesign(p, d);
     expect(m.density.effective).toBeLessThan(16);
+  });
+});
+
+describe("named fittings are kept (real feedback: hanging linears)", () => {
+  const office = () => {
+    const p = project({ spaceType: "office" }, { rows: [{ kind: "desks", runs: "top_to_bottom", count: 4 }], length: { value: ft(50), unknown: false }, width: { value: ft(40), unknown: false } });
+    p.requirements = { ...defaultRequirements("office"), vibe: "I want hanging linears on tables with a more minimal look", vibeChips: ["Clean & minimal"] };
+    return p;
+  };
+
+  it("reads 'hanging linears' as suspended linear lights and says so", () => {
+    const b = ruleBrief(office());
+    expect(b.ambient).toBe("suspended_linears");
+    expect(b.honoured).toContain("Hanging linear lights");
+    expect(b.concept).toBe("minimal_functional");
+  });
+
+  it("overrides an AI look that picked something else", () => {
+    const aiLook = brief({ ambient: "linear_profiles" });
+    expect(honourAsks(aiLook, "hanging linears over the tables").ambient).toBe("suspended_linears");
+    expect(honourAsks(aiLook, "no cove please, warm white").cove).toBe("no");
+    expect(honourAsks(aiLook, "no cove please, warm white").cct).toBe("3000");
+  });
+
+  it("hangs one linear over each desk row, along the rows, above the desks", () => {
+    const p = office();
+    p.requirements.brief = { ...ruleBrief(p), concept: "tailored" };
+    const d = generateDesign(p, "tailored");
+    const runs = d.fixtures.filter((f) => f.type === "linear_profile");
+    expect(runs.length).toBe(4);
+    for (const f of runs) {
+      expect(f.mounting).toBe("suspended");
+      expect(f.x).toBeCloseTo(f.x2!, 3); // rows run top to bottom
+      expect(f.suspensionLength!).toBeGreaterThan(1);
+    }
   });
 });

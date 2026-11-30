@@ -9,6 +9,13 @@ export type ProjectKind = "new_construction" | "renovation";
 export type Unit = "ft" | "m";
 /** Walls as they appear on the plan: top, right, bottom, left. */
 export type Wall = "top" | "right" | "bottom" | "left";
+
+/** A run of furniture: "left_to_right" runs parallel to the top wall of the plan. */
+export interface FurnitureRow {
+  kind: "desks" | "tables" | "shelving" | "counters" | "seating";
+  runs: "left_to_right" | "top_to_bottom";
+  count: number;
+}
 export type CeilingType = "false_ceiling" | "flat_slab" | "wood_ceiling" | "exposed_concrete";
 export type NaturalLight = "low" | "medium" | "high";
 
@@ -91,6 +98,8 @@ export interface SpaceDetails {
   counterWalls?: Wall[];
   /** furniture and fixtures that lights should relate to */
   zones?: Zone[];
+  /** rows of desks, tables, shelving or counters, for lights that follow them (e.g. hanging linears over desk rows) */
+  rows?: FurnitureRow[];
   /** fields last filled in from the AI reading, for "from your photo" badges */
   aiFilled?: string[];
   existingLightPoints: number | null;

@@ -89,8 +89,12 @@ function whereFor(f: PlacedFixture, p: Project): string {
       return p.spaceType === "dining_room" ? "Above the dining table" : "Hanging from the ceiling";
     case "chandelier":
       return "Centre of the ceiling";
-    case "linear_profile":
-      return "Ceiling, in parallel runs";
+    case "linear_profile": {
+      if (f.mounting !== "suspended") return "Ceiling, in parallel runs";
+      const row = p.space.rows?.find((r) => r.kind === "desks" || r.kind === "tables" || r.kind === "counters");
+      const drop = f.suspensionLength ? `, hung ${Math.round(f.suspensionLength * 100)} cm below the ceiling` : "";
+      return row ? `Over each ${row.kind === "desks" ? "desk row" : row.kind === "tables" ? "table" : "counter"}${drop}` : `Hanging in parallel runs${drop}`;
+    }
   }
   if (f.layer === "accent") return `Ceiling, aimed at the ${wall}`;
   if (f.layer === "ambient") return "Ceiling, evenly spaced";
@@ -115,12 +119,13 @@ export function fittingList(design: Design, p: Project): PlanLine[] {
   const map = new Map<string, PlanLine>();
   for (const f of design.fixtures) {
     const linear = isLinear(f);
-    const key = [f.layer, f.type, f.lumens, f.watts, f.beamAngle, f.cct, f.cri].join("|");
+    const key = [f.layer, f.type, f.mounting, f.lumens, f.watts, f.beamAngle, f.cct, f.cri].join("|");
     const colour = colourWord(f.cct).label.toLowerCase();
     const spec = linear
       ? `${f.watts} W per metre · ${f.lumens} lm/m · ${colour} (${f.cct} K)`
       : `${f.watts} W · ${f.lumens} lm · ${f.beamAngle}° beam · ${colour} (${f.cct} K) · CRI ${f.cri}+${f.ipRating ? ` · ${f.ipRating}` : ""}`;
-    const line = map.get(key) ?? { key, layer: f.layer, type: f.type, name: NAME[f.type], where: whereFor(f, p), spec, quantity: 0, unit: linear ? "m" : "pcs", codes: [] };
+    const hanging = f.type === "linear_profile" && f.mounting === "suspended";
+    const line = map.get(key) ?? { key, layer: f.layer, type: f.type, name: hanging ? "Suspended linear light (hanging)" : NAME[f.type], where: whereFor(f, p), spec, quantity: 0, unit: linear ? "m" : "pcs", codes: [] };
     line.quantity += linear ? fixtureLength(f) : 1;
     line.codes.push(f.code);
     map.set(key, line);
@@ -153,7 +158,9 @@ export function describeLights(design: Design, p: Project): { layer: Layer; text
       case "chandelier":
         return { layer: l.layer, text: "A statement chandelier in the centre as the room's focal point." };
       case "linear_profile":
-        return { layer: l.layer, text: "Slim linear light profiles running the length of the ceiling for even, glare-free light." };
+        return l.name.startsWith("Suspended")
+          ? { layer: l.layer, text: `Slim linear lights hanging ${l.where.toLowerCase().startsWith("over") ? l.where.toLowerCase().replace(/,.*/, "") : "in parallel runs"}, bringing the light down to the work surface.` }
+          : { layer: l.layer, text: "Slim linear light profiles running the length of the ceiling for even, glare-free light." };
       case "pendant":
         return { layer: l.layer, text: p.spaceType === "dining_room" ? `${n === 1 ? "A pendant" : `${n} pendants`} above the table for a warm, focused pool of light.` : `${n} ${plural("pendant")} for character and a softer mood.` };
       case "wall_light":
@@ -179,7 +186,9 @@ export function planHeadline(design: Design, p: Project, m: DesignMetrics): stri
   const profileRuns = design.fixtures.filter((f) => f.type === "linear_profile").length;
   const stripM = Math.round(lines.filter((l) => l.unit === "m" && l.type !== "linear_profile").reduce((s, l) => s + l.quantity, 0) * 10) / 10;
   const parts: string[] = [];
-  if (profileRuns) parts.push(`${profileRuns} linear light ${profileRuns === 1 ? "run" : "runs"}`);
+  const hanging = design.fixtures.filter((f) => f.type === "linear_profile" && f.mounting === "suspended").length;
+  if (hanging) parts.push(`${hanging} hanging linear ${hanging === 1 ? "light" : "lights"}`);
+  if (profileRuns - hanging) parts.push(`${profileRuns - hanging} linear light ${profileRuns - hanging === 1 ? "run" : "runs"}`);
   const allSpots = lines.filter((l) => l.unit === "pcs").every((l) => l.layer === "accent");
   if (pcs) parts.push(`${pcs} ${allSpots ? (pcs === 1 ? "spotlight" : "spotlights") : pcs === 1 ? "light" : "lights"}`);
   if (stripM) parts.push(`${stripM} m of strip lighting`);

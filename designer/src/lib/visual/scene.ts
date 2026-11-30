@@ -22,10 +22,12 @@ export const sceneSchema = z.object({
   groups: z
     .array(
       z.object({
-        kind: z.enum(["recessed_downlights", "surface_downlights", "panels", "cob_spots", "track_spots", "linear_profiles", "cove", "under_cabinet_strip", "shelf_strip", "led_strip", "pendants", "chandelier", "wall_lights", "decorative"]),
+        kind: z.enum(["recessed_downlights", "surface_downlights", "panels", "cob_spots", "track_spots", "linear_profiles", "suspended_linears", "cove", "under_cabinet_strip", "shelf_strip", "led_strip", "pendants", "chandelier", "wall_lights", "decorative"]),
         count: z.number().int().min(1).max(200),
         where,
-        target: z.enum(["none", "shelves", "artwork", "tv", "bed", "dining_table", "counter", "mirror", "feature_wall"]),
+        target: z.enum(["none", "shelves", "artwork", "tv", "bed", "dining_table", "counter", "mirror", "feature_wall", "desks", "tables"]),
+        /** hanging fittings: drop below the ceiling, cm */
+        dropCm: z.number().int().min(0).max(400).optional(),
         /** for grids: rows going away from the camera × fittings per row (left to right) */
         rows: z.number().int().min(1).max(40).optional(),
         perRow: z.number().int().min(1).max(40).optional(),
@@ -152,7 +154,16 @@ export function buildScene(p: Project, design: Design): Scene {
         break;
       case "linear_profile": {
         const across = Math.abs((f.x2 ?? f.x) - f.x) > Math.abs((f.y2 ?? f.y) - f.y) !== sideways;
-        add({ kind: "linear_profiles", count: 1, where: across ? "ceiling_runs_across" : "ceiling_runs_away", target: "none" });
+        if (f.mounting === "suspended") {
+          const row = p.space.rows?.find((r) => r.kind === "desks" || r.kind === "tables" || r.kind === "counters");
+          add({
+            kind: "suspended_linears",
+            count: 1,
+            where: across ? "ceiling_runs_across" : "ceiling_runs_away",
+            target: row?.kind === "desks" ? "desks" : row ? "tables" : "none",
+            dropCm: f.suspensionLength ? Math.round(f.suspensionLength * 100) : undefined,
+          });
+        } else add({ kind: "linear_profiles", count: 1, where: across ? "ceiling_runs_across" : "ceiling_runs_away", target: "none" });
         break;
       }
       case "cove":
@@ -238,6 +249,8 @@ const TARGET: Record<Scene["groups"][number]["target"], string> = {
   counter: "the worktop",
   mirror: "the mirror",
   feature_wall: "the main feature wall",
+  desks: "the desks",
+  tables: "the tables",
 };
 
 const NOUN: Record<Scene["groups"][number]["kind"], [string, string]> = {
@@ -246,7 +259,8 @@ const NOUN: Record<Scene["groups"][number]["kind"], [string, string]> = {
   panels: ["square flat LED panel", "square flat LED panels"],
   cob_spots: ["small recessed adjustable spotlight", "small recessed adjustable spotlights"],
   track_spots: ["black track spotlight on a ceiling track", "black track spotlights on a ceiling track"],
-  linear_profiles: ["slim continuous linear LED profile", "slim continuous linear LED profiles"],
+  linear_profiles: ["slim continuous linear LED profile set flush into the ceiling", "slim continuous linear LED profiles set flush into the ceiling"],
+  suspended_linears: ["slim suspended linear LED light hanging on two thin steel cables", "slim suspended linear LED lights, each hanging on two thin steel cables"],
   cove: ["concealed LED cove", "concealed LED coves"],
   under_cabinet_strip: ["concealed LED strip under the wall cabinets or shelf", "concealed LED strips under the wall cabinets or shelves"],
   shelf_strip: ["slim LED strip along the front edge of the shelves", "slim LED strips along the front edges of the shelves"],
@@ -283,9 +297,13 @@ export function promptFromScene(s: Scene): string {
     const place = g.where === "ceiling_grid" && g.spots && g.count > 1
       ? "set into the ceiling"
       : g.fromWallCm !== undefined ? `in a straight row about ${g.fromWallCm} cm out from ${PLACE[g.where].replace(/^(on or toward |along |near )/, "")}` : PLACE[g.where];
-    const aim = g.target !== "none" && g.target !== "counter" && g.kind !== "shelf_strip" ? `, aimed to light ${TARGET[g.target]}` : g.target === "counter" ? ", lighting the worktop below" : "";
+    const hang =
+      g.kind === "suspended_linears"
+        ? `${g.dropCm ? `, hanging about ${g.dropCm} cm below the ceiling` : ""}${g.target === "desks" || g.target === "tables" ? `, one directly above each row of ${g.target}, running along the length of the ${g.target}` : ""}. They are not recessed into the ceiling and not flush with it`
+        : "";
+    const aim = g.kind === "suspended_linears" ? "" : g.target !== "none" && g.target !== "counter" && g.kind !== "shelf_strip" ? `, aimed to light ${TARGET[g.target]}` : g.target === "counter" ? ", lighting the worktop below" : "";
     const glow = g.kind === "cove" ? ", washing the ceiling with a soft even glow" : "";
-    const line = `- ${what}, ${place}${grid}${aim}${glow}`;
+    const line = `- ${what}, ${place}${grid}${hang}${aim}${glow}`;
     return line.endsWith(".") ? line : `${line}.`;
   });
   return [

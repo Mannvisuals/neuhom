@@ -58,6 +58,11 @@ export const REFERENCE_FITTINGS: ReferenceFitting[] = [
   r({ id: "lp-10", type: "linear_profile", label: "Linear profile 10 W/m", lumens: 1030, watts: 10, beamAngle: 110, mounting: "recessed", linear: true, defaultLayer: "ambient" }),
   r({ id: "lp-15", type: "linear_profile", label: "Linear profile 15 W/m", lumens: 1500, watts: 15, beamAngle: 110, mounting: "recessed", linear: true, defaultLayer: "ambient" }),
   r({ id: "lp-20", type: "linear_profile", label: "Linear profile 20 W/m", lumens: 2050, watts: 20, beamAngle: 110, mounting: "recessed", linear: true, defaultLayer: "ambient" }),
+  // suspended (hanging) linears: hung on cables over desks, tables and counters
+  r({ id: "lps-10", type: "linear_profile", label: "Suspended linear 10 W/m", lumens: 1050, watts: 10, beamAngle: 100, mounting: "suspended", linear: true, defaultLayer: "ambient" }),
+  r({ id: "lps-15", type: "linear_profile", label: "Suspended linear 15 W/m", lumens: 1580, watts: 15, beamAngle: 100, mounting: "suspended", linear: true, defaultLayer: "ambient" }),
+  r({ id: "lps-20", type: "linear_profile", label: "Suspended linear 20 W/m", lumens: 2100, watts: 20, beamAngle: 100, mounting: "suspended", linear: true, defaultLayer: "ambient" }),
+  r({ id: "lps-30", type: "linear_profile", label: "Suspended linear 30 W/m", lumens: 3150, watts: 30, beamAngle: 100, mounting: "suspended", linear: true, defaultLayer: "ambient" }),
   // Pendants, chandeliers, wall lights
   r({ id: "pd-9", type: "pendant", label: "Pendant 9 W", lumens: 850, watts: 9, beamAngle: 90, mounting: "suspended", defaultLayer: "task" }),
   r({ id: "pd-15", type: "pendant", label: "Pendant 15 W", lumens: 1400, watts: 15, beamAngle: 90, mounting: "suspended", defaultLayer: "task" }),
@@ -67,7 +72,8 @@ export const REFERENCE_FITTINGS: ReferenceFitting[] = [
   r({ id: "wl-10", type: "wall_light", label: "Mirror / wall light 10 W", lumens: 950, watts: 10, beamAngle: 110, mounting: "wall", defaultLayer: "task" }),
 ];
 
-export const fittingsOfType = (type: FixtureType) => REFERENCE_FITTINGS.filter((f) => f.type === type);
+export const fittingsOfType = (type: FixtureType, mounting?: MountingType) =>
+  REFERENCE_FITTINGS.filter((f) => f.type === type && (mounting ? f.mounting === mounting : type !== "linear_profile" || f.mounting !== "suspended"));
 export const referenceById = (id: string) => REFERENCE_FITTINGS.find((f) => f.id === id);
 
 export const BEAM_OPTIONS = [15, 24, 36, 60, 90, 110, 120] as const;

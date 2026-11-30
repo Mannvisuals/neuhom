@@ -11,6 +11,8 @@ export interface ResolvedPreferences {
   cri: number;
   brightness: BrightnessPreference;
   ambientType: FixtureType;
+  /** linear runs hung on cables rather than set into the ceiling */
+  ambientSuspended?: boolean;
   cove: boolean;
   accent: boolean;
   accentType: FixtureType;
@@ -136,7 +138,7 @@ export function resolvePreferences(p: Project, concept: Concept): ResolvedPrefer
     cct = Number(b.cct);
     brightness = b.brightness;
     ambientType =
-      b.ambient === "linear_profiles"
+      b.ambient === "linear_profiles" || b.ambient === "suspended_linears"
         ? "linear_profile"
         : b.ambient === "panels"
           ? recess
@@ -168,6 +170,7 @@ export function resolvePreferences(p: Project, concept: Concept): ResolvedPrefer
     cri,
     brightness,
     ambientType,
+    ambientSuspended: concept === "tailored" && req.brief?.ambient === "suspended_linears",
     cove: wantCove && cove,
     accent: wantAccent,
     accentType,

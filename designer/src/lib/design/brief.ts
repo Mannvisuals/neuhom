@@ -17,7 +17,7 @@ export const briefSchema = z.object({
   cct: z.enum(["2700", "3000", "3500", "4000"]),
   brightness: z.enum(["soft", "balanced", "bright"]),
   /** main ceiling light family */
-  ambient: z.enum(["downlights", "surface_downlights", "panels", "linear_profiles"]),
+  ambient: z.enum(["downlights", "surface_downlights", "panels", "linear_profiles", "suspended_linears"]),
   accent: z.enum(["none", "spots", "track"]),
   accentTarget: z.enum(["main_wall", "tv", "artwork", "shelves", "bed", "dining_table", "none"]),
   cove: z.enum(["yes", "no"]),
@@ -31,6 +31,62 @@ export const briefSchema = z.object({
 export type DesignBriefBody = z.infer<typeof briefSchema>;
 export interface DesignBrief extends DesignBriefBody {
   source: "ai" | "rules";
+  /** fittings the user named in their own words, which the look keeps */
+  honoured?: string[];
+}
+
+/**
+ * Fittings the user asked for by name. These always win over the AI's or the
+ * rules' own taste, so "hanging linears over the tables" can't turn into
+ * recessed profiles.
+ */
+export function explicitAsks(text: string): { set: Partial<DesignBriefBody>; asked: string[] } {
+  const t = text.toLowerCase();
+  const set: Partial<DesignBriefBody> = {};
+  const asked: string[] = [];
+  const no = (w: string) => new RegExp(`\\b(no|not|without|avoid|don'?t want)\\s+(any\\s+|a\\s+)?${w}`).test(t);
+  if (/(hang|hanging|suspend\w*|pendant|drop)\s+(linear|line|profile|batten|tube)/.test(t) || /linears?\s+(pendant|hanging|suspended)/.test(t)) {
+    set.ambient = "suspended_linears";
+    asked.push("Hanging linear lights");
+  } else if (/(linear|profile)\s*(light|profile)?s?\b/.test(t) && !no("linear")) {
+    set.ambient = "linear_profiles";
+    asked.push("Linear profiles");
+  } else if (/\bpanels?\b/.test(t) && !no("panel")) {
+    set.ambient = "panels";
+    asked.push("Panel lights");
+  } else if (/\bdown ?lights?\b/.test(t) && !no("down ?light")) {
+    set.ambient = /surface/.test(t) ? "surface_downlights" : "downlights";
+    asked.push("Downlights");
+  }
+  if (/\btracks?\b/.test(t) && !no("track")) {
+    set.accent = "track";
+    asked.push("Track lights");
+  } else if (/\bspot ?lights?\b|\bspots\b/.test(t) && !no("spot")) {
+    set.accent = "spots";
+    asked.push("Spotlights");
+  }
+  if (no("cove")) set.cove = "no";
+  else if (/\bcove|\bhidden (strip|glow)|ceiling glow/.test(t)) {
+    set.cove = "yes";
+    asked.push("Cove lighting");
+  }
+  if (/chandelier/.test(t) && !no("chandelier")) {
+    set.decorative = "chandelier";
+    asked.push("A chandelier");
+  } else if (/\bpendants?\b/.test(t) && set.ambient !== "suspended_linears" && !no("pendant")) {
+    set.decorative = "pendant";
+    asked.push("Pendant lights");
+  }
+  if (/2700\s*k?|extra warm/.test(t)) set.cct = "2700";
+  else if (/3000\s*k?|warm white/.test(t)) set.cct = "3000";
+  else if (/4000\s*k?|neutral white|cool white|daylight white/.test(t)) set.cct = "4000";
+  return { set, asked };
+}
+
+/** Apply the user's named fittings on top of a brief. */
+export function honourAsks<T extends DesignBriefBody>(brief: T, text: string): T & { honoured?: string[] } {
+  const { set, asked } = explicitAsks(text);
+  return asked.length || Object.keys(set).length ? { ...brief, ...set, honoured: asked } : brief;
 }
 
 export const VIBE_CHIPS = [
@@ -57,7 +113,7 @@ export function ruleBrief(p: Project): DesignBrief {
   const commercial = space === "retail" || space === "office";
   const softWords = negated || has(text, "dim", "soft", "subtle", "low light", "not too much", "cosy", "cozy");
   const warm = softWords || has(text, "warm", "café", "cafe", "relax", "calm", "dramatic", "moody");
-  const bright = !softWords && has(text, "bright", "airy", "showroom", "clean", "crisp", "white", "office");
+  const bright = !softWords && has(text, "bright", "airy", "showroom", "crisp", "white", "office");
   const premium = has(text, "premium", "luxur", "elegant", "rich", "hotel", "classy");
   const minimal = has(text, "minimal", "simple", "clean");
   const dramatic = has(text, "dramatic", "moody");
@@ -76,8 +132,8 @@ export function ruleBrief(p: Project): DesignBrief {
   const ambient: DesignBriefBody["ambient"] = space === "office" ? "panels" : has(text, "showroom", "linear", "profile") || space === "retail" ? "linear_profiles" : "downlights";
   const accent: DesignBriefBody["accent"] = minimal && !premium ? "none" : space === "retail" || has(text, "showroom", "track") ? "track" : warm || premium || dramatic ? "spots" : "none";
 
-  return {
-    source: "rules",
+  return honourAsks({
+    source: "rules" as const,
     headline:
       concept === "warm_cosy" ? "Warm & cosy" : concept === "bright_contemporary" ? "Bright & airy" : concept === "premium_architectural" ? "Premium & layered" : concept === "minimal_functional" ? "Clean & minimal" : "Balanced everyday light",
     concept,
@@ -91,5 +147,5 @@ export function ruleBrief(p: Project): DesignBrief {
     extras: [],
     ceiling: "unsure",
     rationale: ["Chosen from the feel you described."],
-  };
+  }, raw);
 }

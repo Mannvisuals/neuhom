@@ -163,6 +163,19 @@ export function buildSuggestions(r: RoomReading, p: Project): Suggestion[] {
         apply: (x) => mark({ ...x, space: { ...x.space, counterWalls: ws } }, "counterWalls"),
       });
     }
+    if (L.rows?.length) {
+      const rows = L.rows.filter((r) => r.count >= 1).map((r) => ({ ...r, count: Math.min(20, r.count) }));
+      if (rows.length) {
+        out.push({
+          key: "rows",
+          label: "Rows",
+          value: rows.map((r) => `${r.count} ${r.kind === "desks" ? "desk" : r.kind.replace(/s$/, "")} row${r.count === 1 ? "" : "s"} running ${r.runs === "left_to_right" ? "left to right" : "front to back"}`).join(", "),
+          confidence: "medium",
+          recommended: true,
+          apply: (x) => mark({ ...x, space: { ...x.space, rows } }, "rows"),
+        });
+      }
+    }
     if (L.zones.length) {
       const zones: Zone[] = L.zones.map((z) => ({ id: zoneId(), kind: z.kind, wall: z.wall, label: z.description, source: "ai" }));
       const notes = L.zones.map((z) => `${z.description} (${WALL_NAME[z.wall]}${z.wall === "centre" ? "" : " wall"})`).join("; ");

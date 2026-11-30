@@ -3,7 +3,7 @@
 import { analyseProject } from "@/lib/ai/client";
 import { applyReadingAutomatically } from "@/lib/ai/suggestions";
 import type { Project } from "@/lib/project/types";
-import { ruleBrief } from "./brief";
+import { honourAsks, ruleBrief } from "./brief";
 
 export type PipelinePhase = "reading" | "look";
 
@@ -30,6 +30,8 @@ export async function readAndChooseLook(p: Project, aiOn: boolean, onPhase?: (ph
     ...applied,
     aiError: null,
     aiReading: { reading: res.reading, model: res.model, createdAt: Date.now(), imageCount: res.imageCount ?? 0, applied: keys, dismissed: [] },
-    requirements: { ...applied.requirements, brief: res.brief ? { ...res.brief, source: "ai" } : ruleBrief(applied) },
+    requirements: { ...applied.requirements, brief: res.brief ? honourAsks({ ...res.brief, source: "ai" as const }, vibeText(p)) : ruleBrief(applied) },
   };
 }
+
+const vibeText = (p: Project) => `${p.requirements.vibe ?? ""} ${(p.requirements.vibeChips ?? []).join(" ")}`;

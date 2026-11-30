@@ -334,20 +334,25 @@ function linearProfileLayout(project: Project, room: ResolvedRoom, prefs: Resolv
   const adj = roomAdjustment(room, project.space.wallFinish).total;
   const target = Math.min(range.max, Math.max(range.min, range.target * DEFAULT_CONFIG.brightnessMultiplier[prefs.brightness]));
   const required = areaSqFt * target * adj;
-  const alongX = room.length >= room.width;
+  const suspended = !!prefs.ambientSuspended;
+  const refs = fittingsOfType("linear_profile", suspended ? "suspended" : "recessed");
+  // hanging linears follow the desk / table rows when we know them
+  const row = suspended ? project.space.rows?.find((r) => r.kind === "desks" || r.kind === "tables" || r.kind === "counters") : undefined;
+  const alongX = row ? row.runs === "left_to_right" : room.length >= room.width;
   const long = alongX ? room.length : room.width;
   const cross = alongX ? room.width : room.length;
-  const fullRun = Math.max(0.6, long - 1.0);
+  const fullRun = Math.max(0.6, long - (suspended ? 1.2 : 1.0));
+  const densityOf = (ref: ReferenceFitting, n: number, run: number) => (n * ref.lumens * run) / areaSqFt / adj;
 
   let best: { ref: ReferenceFitting; n: number; run: number; dev: number } | undefined;
-  const minRuns = Math.max(1, Math.ceil(cross / 2.6));
-  for (const ref of fittingsOfType("linear_profile")) {
-    const maxRuns = Math.max(minRuns, Math.ceil(required / (ref.lumens * fullRun)) + 1);
+  const minRuns = row ? Math.max(1, Math.min(20, row.count)) : Math.max(1, Math.ceil(cross / 2.6));
+  for (const ref of refs) {
+    const maxRuns = row ? minRuns : Math.max(minRuns, Math.ceil(required / (ref.lumens * fullRun)) + 1);
     for (let n = minRuns; n <= maxRuns; n++) {
       let run = fullRun;
       // one or two dim runs would still be too bright: shorten them
-      if ((n * ref.lumens * run) / areaSqFt / adj > range.max * 1.1 && n === minRuns) run = Math.max(1.2, Math.min(fullRun, required / (ref.lumens * n)));
-      const d = (n * ref.lumens * run) / areaSqFt / adj;
+      if (densityOf(ref, n, run) > range.max * 1.1 && n === minRuns) run = Math.max(1.2, Math.min(fullRun, required / (ref.lumens * n)));
+      const d = densityOf(ref, n, run);
       const inRange = d >= range.min * 0.95 && d <= range.max * 1.1;
       // in range first, then close to target, then fewer runs (cleaner ceiling)
       const dev = (inRange ? 0 : 1000) + Math.abs(d - target) / target + n * 0.15;
@@ -357,14 +362,21 @@ function linearProfileLayout(project: Project, room: ResolvedRoom, prefs: Resolv
   const { ref, n, run } = best!;
   const drafts: Draft[] = [];
   const start = (long - run) / 2;
+  // hang about 85 cm above the desk / table top
+  const drop = suspended ? round(Math.min(2, Math.max(0.3, room.ceilingHeight - 0.75 - 0.85)), 2) : undefined;
   for (let i = 0; i < n; i++) {
-    const c = ((i + 0.5) * cross) / n;
+    const c = round(((i + 0.5) * cross) / n, 3);
     const seg = alongX ? { x: start, y: c, x2: start + run, y2: c } : { x: c, y: start, x2: c, y2: start + run };
-    drafts.push(fromReference(ref, "ambient", prefs, seg));
+    drafts.push(fromReference(ref, "ambient", prefs, seg, drop !== undefined ? { suspensionLength: drop } : {}));
   }
+  const d = densityOf(ref, n, run);
+  const low = d < range.min * 0.95;
+  const what = row ? (row.kind === "desks" ? "desk row" : row.kind === "tables" ? "table" : "counter") : undefined;
   return {
     drafts,
-    rationale: `${n} run${n === 1 ? "" : "s"} of ${ref.label.toLowerCase()}, ${run.toFixed(1)} m each, along the length of the room for even, glare-free general light.`,
+    rationale: suspended
+      ? `${n} hanging linear light${n === 1 ? "" : "s"}${what ? `, one over each ${what}` : ""}, ${run.toFixed(1)} m long, hung about ${drop} m below the ceiling (about 85 cm above the ${what ? `${what}s` : "work surface"}).${low ? " Even the brightest runs fall a little short of the standard here; add a run or uplight between rows if the room feels dim." : ""}`
+      : `${n} run${n === 1 ? "" : "s"} of ${ref.label.toLowerCase()}, ${run.toFixed(1)} m each, along the length of the room for even, glare-free general light.`,
   };
 }
 

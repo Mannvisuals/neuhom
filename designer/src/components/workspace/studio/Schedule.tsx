@@ -104,7 +104,7 @@ export function Schedule({
                       <button type="button" onClick={() => onSelect(first.id)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
                         <FixtureGlyph type={g.type} color={layer.color} linear={g.linear} />
                         <span className="min-w-0">
-                          <span className="block truncate text-[12.5px] font-medium">{fixtureLabel(g.type)}</span>
+                          <span className="block truncate text-[12.5px] font-medium">{g.items[0]?.mounting === "suspended" && g.type === "linear_profile" ? "Hanging linear" : fixtureLabel(g.type)}</span>
                           <span className="block truncate text-[11.5px] text-muted tabular">
                             {first.lumens} lm{g.linear ? "/m" : ""} · {first.watts} W{g.linear ? "/m" : ""}
                             {!g.linear && ` · ${first.beamAngle}°`} · {first.cct} K

@@ -22,6 +22,7 @@ Rules:
   · windows: every wall with a window. entrance: the door's wall.
   · mainWall: the wall that matters most for this room (TV/feature wall in a living room, bed wall in a bedroom, the main counter wall in a kitchen, the mirror wall in a bathroom), with a few words on what it is.
   · counterWalls (kitchens only): every wall a counter runs along — an L-shaped counter is two walls.
+  · rows: repeated runs of desks, tables, shelving aisles, counters or seating, with how many rows there are and which way they run — "left_to_right" (parallel to the top wall) or "top_to_bottom" (running away from the camera with frame "photo"). An open office with four long desk rows running away from the camera is { kind: "desks", runs: "top_to_bottom", count: 4 }. Leave empty if there are none.
   · zones: furniture and fixtures lights should relate to (sofa, TV, bed, wardrobe, dining table, desk, stove, sink, open shelves, mirror/vanity, artwork) with the wall they are against, or "centre" if free-standing. Include planned items you can infer (e.g. a chimney outlet means the stove goes below it).
 - Indian homes context: false ceilings with cove lighting are common; ceiling fans are common and affect light placement; mention a fan if you see one.
 - Write in clear, warm, non-technical English. No marketing language.
@@ -32,7 +33,8 @@ You also choose the LOOK of the lighting from a fixed menu, combining what you s
 - concept: tailored unless one of the named moods clearly fits (warm_cosy, minimal_functional, premium_architectural, bright_contemporary).
 - cct: 2700 cosy/relaxing; 3000 warm-but-clear homes; 3500 balanced; 4000 crisp work areas, kitchens, offices, showrooms (steel, white goods, clothing colour accuracy).
 - brightness: soft, balanced or bright.
-- ambient: downlights (default homes with a false ceiling), surface_downlights (no false ceiling and none planned), panels (offices), linear_profiles (shops, showrooms, long rooms, modern minimal looks).
+- ambient: downlights (default homes with a false ceiling), surface_downlights (no false ceiling and none planned), panels (offices), linear_profiles (recessed or surface linear profiles: shops, showrooms, long rooms, modern minimal looks), suspended_linears (linear lights hanging on cables over desk rows, long tables, counters or aisles; open-plan offices, studios, cafés).
+- The user's own words come first: if they name a fitting (hanging/suspended linears, track, panels, downlights, cove, chandelier, pendants, spots) or a light colour, choose exactly that, even if you would have chosen differently, and say in the rationale how it is used.
 - accent: none, spots (recessed adjustable), track (shops, galleries, no false ceiling). accentTarget: what accent light should hit — main_wall, tv, artwork, shelves, bed, dining_table, or none.
 - cove: yes only if a false ceiling exists or is planned and the mood suits a soft glow.
 - decorative: pendant or chandelier only if it suits the room and mood.
