@@ -26,6 +26,8 @@ export const sceneSchema = z.object({
         count: z.number().int().min(1).max(200),
         where,
         target: z.enum(["none", "shelves", "artwork", "tv", "bed", "dining_table", "counter", "mirror", "feature_wall", "desks", "tables"]),
+        /** where in the photo a group of linears hangs */
+        area: z.enum(["back_left", "back_centre", "back_right", "middle_left", "centre", "middle_right", "front_left", "front_centre", "front_right"]).optional(),
         /** hanging fittings: drop below the ceiling, cm */
         dropCm: z.number().int().min(0).max(400).optional(),
         /** for grids: rows going away from the camera × fittings per row (left to right) */
@@ -126,7 +128,7 @@ export function buildScene(p: Project, design: Design): Scene {
   const accentTarget = (brief?.accentTarget ?? "feature_wall") as string;
   const groups = new Map<string, Scene["groups"][number]>();
   const add = (g: Scene["groups"][number]) => {
-    const key = `${g.kind}|${g.where}|${g.target}`;
+    const key = `${g.kind}|${g.where}|${g.target}|${g.area ?? ""}`;
     const cur = groups.get(key);
     groups.set(key, cur ? { ...cur, count: cur.count + g.count } : g);
   };
@@ -156,9 +158,11 @@ export function buildScene(p: Project, design: Design): Scene {
         const across = Math.abs((f.x2 ?? f.x) - f.x) > Math.abs((f.y2 ?? f.y) - f.y) !== sideways;
         if (f.mounting === "suspended") {
           const row = p.space.rows?.find((r) => r.kind === "desks" || r.kind === "tables" || r.kind === "counters");
+          const grouped = !!p.space.rows?.some((r) => r.at);
           add({
             kind: "suspended_linears",
             count: 1,
+            area: grouped ? spotOf({ ...f, x: (f.x + (f.x2 ?? f.x)) / 2, y: (f.y + (f.y2 ?? f.y)) / 2 }, L, W, facing) : undefined,
             where: across ? "ceiling_runs_across" : "ceiling_runs_away",
             target: row?.kind === "desks" ? "desks" : row ? "tables" : "none",
             dropCm: f.suspensionLength ? Math.round(f.suspensionLength * 100) : undefined,
@@ -294,12 +298,14 @@ export function promptFromScene(s: Scene): string {
             ? ` — ${g.rows} rows of ${g.perRow}, rows running left to right, spaced evenly from the far wall to the near wall${apart}.${single}`
             : `.${single}`
         : "";
-    const place = g.where === "ceiling_grid" && g.spots && g.count > 1
+    const place = g.area
+      ? g.where === "ceiling_runs_across" ? "running left to right" : "running from the front of the room toward the back"
+      : g.where === "ceiling_grid" && g.spots && g.count > 1
       ? "set into the ceiling"
       : g.fromWallCm !== undefined ? `in a straight row about ${g.fromWallCm} cm out from ${PLACE[g.where].replace(/^(on or toward |along |near )/, "")}` : PLACE[g.where];
     const hang =
       g.kind === "suspended_linears"
-        ? `${g.dropCm ? `, hanging about ${g.dropCm} cm below the ceiling` : ""}${g.target === "desks" || g.target === "tables" ? `, one directly above each row of ${g.target}, running along the length of the ${g.target}` : ""}. They are not recessed into the ceiling and not flush with it`
+        ? `${g.area ? `, over the ${g.target === "none" ? "furniture" : g.target} ${SPOT[g.area]}` : ""}${g.dropCm ? `, hanging about ${g.dropCm} cm below the ceiling` : ""}${g.target === "desks" || g.target === "tables" ? `, ${g.count === 1 ? "directly above that" : "one directly above each"} ${g.target === "desks" ? "desk" : "table"}${g.count === 1 ? "" : " row"} and running the same direction as its long side` : ""}. Not recessed into the ceiling and not flush with it`
         : "";
     const aim = g.kind === "suspended_linears" ? "" : g.target !== "none" && g.target !== "counter" && g.kind !== "shelf_strip" ? `, aimed to light ${TARGET[g.target]}` : g.target === "counter" ? ", lighting the worktop below" : "";
     const glow = g.kind === "cove" ? ", washing the ceiling with a soft even glow" : "";

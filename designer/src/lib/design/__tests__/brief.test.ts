@@ -145,3 +145,25 @@ describe("named fittings are kept (real feedback: hanging linears)", () => {
     }
   });
 });
+
+describe("desk groups that run different ways (real feedback)", () => {
+  it("hangs each group's linears along that group's desks", () => {
+    const p = project({ spaceType: "office" }, {
+      length: { value: ft(50), unknown: false }, width: { value: ft(40), unknown: false },
+      rows: [
+        { kind: "desks", runs: "left_to_right", count: 1, at: { y: "bottom", x: "centre" }, size: "long" },
+        { kind: "desks", runs: "top_to_bottom", count: 2, at: { y: "middle", x: "centre" }, size: "short" },
+      ],
+    });
+    p.requirements = { ...defaultRequirements("office"), vibe: "hanging linears over the tables" };
+    p.requirements.brief = { ...ruleBrief(p), concept: "tailored" };
+    const runs = generateDesign(p, "tailored").fixtures.filter((f) => f.type === "linear_profile");
+    expect(runs.length).toBe(3);
+    const across = runs.filter((f) => Math.abs(f.y - f.y2!) < 1e-6);
+    const away = runs.filter((f) => Math.abs(f.x - f.x2!) < 1e-6);
+    expect(across.length).toBe(1);
+    expect(away.length).toBe(2);
+    // the front desk's light is near the front (bottom) of the plan
+    expect(across[0]!.y).toBeGreaterThan(12.19 * 0.6);
+  });
+});

@@ -14,7 +14,12 @@ export type Wall = "top" | "right" | "bottom" | "left";
 export interface FurnitureRow {
   kind: "desks" | "tables" | "shelving" | "counters" | "seating";
   runs: "left_to_right" | "top_to_bottom";
+  /** parallel rows in this group */
   count: number;
+  /** where the group sits on the plan (top = far wall in a photo) */
+  at?: { y: "top" | "middle" | "bottom"; x: "left" | "centre" | "right" };
+  /** how long the group is compared with the room in its direction */
+  size?: "short" | "medium" | "long";
 }
 export type CeilingType = "false_ceiling" | "flat_slab" | "wood_ceiling" | "exposed_concrete";
 export type NaturalLight = "low" | "medium" | "high";

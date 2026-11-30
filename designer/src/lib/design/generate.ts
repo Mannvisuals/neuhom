@@ -336,6 +336,9 @@ function linearProfileLayout(project: Project, room: ResolvedRoom, prefs: Resolv
   const required = areaSqFt * target * adj;
   const suspended = !!prefs.ambientSuspended;
   const refs = fittingsOfType("linear_profile", suspended ? "suspended" : "recessed");
+  // hanging linears over furniture groups that run different ways: one layout per group
+  const groups = suspended ? (project.space.rows ?? []).filter((r) => (r.kind === "desks" || r.kind === "tables" || r.kind === "counters") && r.at) : [];
+  if (groups.length) return groupedLinears(project, room, prefs, groups, refs, { areaSqFt, adj, target, range, required });
   // hanging linears follow the desk / table rows when we know them
   const row = suspended ? project.space.rows?.find((r) => r.kind === "desks" || r.kind === "tables" || r.kind === "counters") : undefined;
   const alongX = row ? row.runs === "left_to_right" : room.length >= room.width;
@@ -430,4 +433,51 @@ function keepOffBed(drafts: { layer: string; x: number; y: number; x2?: number }
       pt.y = along;
     }
   });
+}
+
+/**
+ * Hanging linears that follow each furniture group: placed over the group,
+ * running along its long side, one per parallel row in the group. The
+ * output per metre is then chosen so the whole room meets the standard.
+ */
+function groupedLinears(
+  project: Project,
+  room: ResolvedRoom,
+  prefs: ResolvedPreferences,
+  groups: NonNullable<Project["space"]["rows"]>,
+  refs: ReferenceFitting[],
+  k: { areaSqFt: number; adj: number; target: number; range: { min: number; max: number }; required: number },
+) {
+  const BAND = { top: 0.22, middle: 0.5, bottom: 0.78, left: 0.22, centre: 0.5, right: 0.78 } as const;
+  const SIZE = { short: 0.3, medium: 0.5, long: 0.8 } as const;
+  const PITCH = 1.6; // typical distance between parallel desk rows, m
+  const drop = round(Math.min(2, Math.max(0.3, room.ceilingHeight - 0.75 - 0.85)), 2);
+  const segs: { x: number; y: number; x2: number; y2: number }[] = [];
+  for (const g of groups) {
+    const alongX = g.runs === "left_to_right";
+    const long = alongX ? room.length : room.width;
+    const cross = alongX ? room.width : room.length;
+    const run = Math.max(1, Math.min(long - 1, long * SIZE[g.size ?? "medium"]));
+    const cAlong = long * (alongX ? BAND[g.at!.x] : BAND[g.at!.y]);
+    const cCross = cross * (alongX ? BAND[g.at!.y] : BAND[g.at!.x]);
+    const start = Math.min(Math.max(0.5, cAlong - run / 2), long - 0.5 - run);
+    const n = Math.max(1, Math.min(8, g.count));
+    for (let i = 0; i < n; i++) {
+      const c = Math.min(cross - 0.6, Math.max(0.6, cCross + (i - (n - 1) / 2) * PITCH));
+      segs.push(alongX ? { x: round(start, 3), y: round(c, 3), x2: round(start + run, 3), y2: round(c, 3) } : { x: round(c, 3), y: round(start, 3), x2: round(c, 3), y2: round(start + run, 3) });
+    }
+  }
+  const total = segs.reduce((t, sg) => t + Math.hypot(sg.x2 - sg.x, sg.y2 - sg.y), 0);
+  const densityOf = (ref: ReferenceFitting) => (ref.lumens * total) / k.areaSqFt / k.adj;
+  const ref =
+    refs.find((r) => densityOf(r) >= k.target * 0.95) ??
+    refs[refs.length - 1]!;
+  const drafts = segs.map((sg) => fromReference(ref, "ambient", prefs, sg, { suspensionLength: drop }));
+  const d = densityOf(ref);
+  const low = d < k.range.min * 0.95;
+  void project;
+  return {
+    drafts,
+    rationale: `${segs.length} hanging linear light${segs.length === 1 ? "" : "s"} following the ${groups.length > 1 ? "desk groups — each runs the same way as the desks below it" : "desks below"}, hung about ${drop} m below the ceiling (about 85 cm above the work surface).${low ? " Over the desks alone they fall short of the standard for the whole room; add a run or general light in the walkways if it feels dim." : ""}`,
+  };
 }

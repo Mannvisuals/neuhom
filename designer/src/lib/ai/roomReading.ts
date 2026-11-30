@@ -66,6 +66,8 @@ export const roomReadingSchema = z.object({
         kind: z.enum(["desks", "tables", "shelving", "counters", "seating"]),
         runs: z.enum(["left_to_right", "top_to_bottom"]),
         count: z.number().int(),
+        at: z.object({ y: z.enum(["top", "middle", "bottom"]), x: z.enum(["left", "centre", "right"]) }),
+        size: z.enum(["short", "medium", "long"]),
       }),
     ),
     zones: z.array(
