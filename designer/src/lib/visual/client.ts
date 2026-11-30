@@ -6,13 +6,16 @@ import { repository } from "@/lib/project/repository";
 import type { Project, RenderRecord } from "@/lib/project/types";
 import { buildScene, sceneKey } from "./scene";
 import type { VisualiseResponse } from "@/app/api/visualise/route";
+import type { ReadRenderResponse } from "@/app/api/read-render/route";
+import { designFromRender } from "@/lib/design/fromRender";
+import { resolveProjectRoom } from "@/lib/design/room";
 
 const MAX_EDGE = 1280;
 const MAX_RENDERS = 12;
 
-async function shrinkWithSize(blob: Blob): Promise<{ data: string; aspect: number }> {
+async function shrinkWithSize(blob: Blob, maxEdge = MAX_EDGE): Promise<{ data: string; aspect: number }> {
   const bmp = await createImageBitmap(blob);
-  const scale = Math.min(1, MAX_EDGE / Math.max(bmp.width, bmp.height));
+  const scale = Math.min(1, maxEdge / Math.max(bmp.width, bmp.height));
   const w = Math.round(bmp.width * scale);
   const h = Math.round(bmp.height * scale);
   const canvas = document.createElement("canvas");
@@ -86,4 +89,33 @@ export async function createRender(
   const prune = existing.length + 1 > MAX_RENDERS ? existing.slice(0, existing.length + 1 - MAX_RENDERS).map((r) => r.assetId) : [];
   await Promise.all(prune.map((id) => repository.removeAsset(id)));
   return { ok: true, record, prune };
+}
+
+/**
+ * Read where the new lights are in a relit picture and build a plan that
+ * follows it. Returns null when the reading isn't available or usable; the
+ * current plan is then kept.
+ */
+export async function matchPlanToRender(p: Project, design: Design, sourceAssetId: string, renderAssetId: string): Promise<Design | null> {
+  const [before, after] = await Promise.all([repository.getAsset(sourceAssetId), repository.getAsset(renderAssetId)]);
+  if (!before || !after) return null;
+  const [b, a] = await Promise.all([shrinkWithSize(before, 1024), shrinkWithSize(after, 1024)]);
+  const room = resolveProjectRoom(p);
+  try {
+    const res = await fetch("/api/read-render", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        before: { mediaType: "image/jpeg", data: b.data },
+        after: { mediaType: "image/jpeg", data: a.data },
+        room: { spaceType: p.spaceType, lengthM: room.length, widthM: room.width, ceilingM: room.ceilingHeight },
+      }),
+    });
+    const json = (await res.json()) as ReadRenderResponse;
+    if (!json.ok) return null;
+    const next = designFromRender(p, design, json.reading);
+    return next ? { ...next, matchedRender: renderAssetId } : null;
+  } catch {
+    return null;
+  }
 }

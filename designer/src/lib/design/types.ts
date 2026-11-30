@@ -65,6 +65,8 @@ export interface Design {
   method?: "density" | "lux";
   /** fingerprint of the project inputs the design was generated from */
   inputs?: string;
+  /** the relit picture this layout was matched to, if any */
+  matchedRender?: string;
 }
 
 export const isLinear = (f: Pick<PlacedFixture, "x2" | "y2">) => f.x2 !== undefined && f.y2 !== undefined;

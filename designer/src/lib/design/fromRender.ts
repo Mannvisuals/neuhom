@@ -1,0 +1,210 @@
+/**
+ * PLAN FROM THE PICTURE.
+ *
+ * After a relit picture is made, the AI reads where each new light sits in
+ * it (as positions in the room, not in the image). This module turns that
+ * reading into plan fixtures. Layout (where lights go and how many) comes
+ * from the picture; light output (lumens, watts) is chosen here by the
+ * Neuhom standard, exactly like a generated plan. Nothing numeric beyond
+ * positions comes from the AI.
+ */
+import { z } from "zod";
+import { DEFAULT_CONFIG, LUMEN_DENSITY, SQFT_PER_M2, roomAdjustment } from "@/lib/lighting";
+import type { FixtureType, Project, Wall } from "@/lib/project/types";
+import { assignCodes, newId } from "./generate";
+import { designInputs } from "./inputs";
+import { fittingsOfType, type ReferenceFitting } from "./reference";
+import { resolveProjectRoom } from "./room";
+import type { Design, Layer, PlacedFixture } from "./types";
+
+const frac = z.number().transform((v) => Math.min(1, Math.max(0, v)));
+const point = z.object({ across: frac, depth: frac });
+
+export const RENDER_KINDS = [
+  "recessed_downlight",
+  "surface_downlight",
+  "panel",
+  "cob_spot",
+  "track_spot",
+  "linear_profile",
+  "suspended_linear",
+  "pendant",
+  "chandelier",
+  "wall_light",
+  "cove",
+  "led_strip",
+] as const;
+
+export const renderReadingSchema = z.object({
+  fittings: z
+    .array(
+      z.object({
+        kind: z.enum(RENDER_KINDS),
+        /** point fittings: one entry per fitting */
+        at: z.array(point).max(60).default([]),
+        /** linear fittings and tracks: one entry per run */
+        runs: z.array(z.object({ from: point, to: point })).max(30).default([]),
+        /** what accent light is aimed at */
+        aimedAt: z.enum(["none", "wall", "desks", "shelves", "table", "artwork"]).default("none"),
+      }),
+    )
+    .max(20),
+});
+export type RenderReading = z.infer<typeof renderReadingSchema>;
+
+type Draft = Omit<PlacedFixture, "id" | "code">;
+
+/** Room position (fractions as seen from the camera) → plan metres. */
+export function toPlan(pt: { across: number; depth: number }, L: number, W: number, facing: Wall = "top"): { x: number; y: number } {
+  const { across: a, depth: d } = pt;
+  switch (facing) {
+    case "top":
+      return { x: a * L, y: d * W };
+    case "bottom":
+      return { x: (1 - a) * L, y: (1 - d) * W };
+    case "left":
+      return { x: d * L, y: (1 - a) * W };
+    case "right":
+      return { x: (1 - d) * L, y: a * W };
+  }
+}
+
+const TYPE: Record<(typeof RENDER_KINDS)[number], { type: FixtureType; layer: Layer; mounting?: "suspended" }> = {
+  recessed_downlight: { type: "recessed_downlight", layer: "ambient" },
+  surface_downlight: { type: "surface_downlight", layer: "ambient" },
+  panel: { type: "panel", layer: "ambient" },
+  linear_profile: { type: "linear_profile", layer: "ambient" },
+  suspended_linear: { type: "linear_profile", layer: "ambient", mounting: "suspended" },
+  cob_spot: { type: "cob_spot", layer: "accent" },
+  track_spot: { type: "track_spot", layer: "accent" },
+  pendant: { type: "pendant", layer: "decorative" },
+  chandelier: { type: "chandelier", layer: "decorative" },
+  wall_light: { type: "wall_light", layer: "task" },
+  cove: { type: "cove", layer: "ambient" },
+  led_strip: { type: "led_strip", layer: "accent" },
+};
+
+const round = (v: number) => Math.round(v * 1000) / 1000;
+
+/**
+ * Build a design whose layout follows the picture. Returns null when the
+ * reading has no usable fittings (the current plan is then kept).
+ */
+export function designFromRender(p: Project, current: Design, reading: RenderReading): Design | null {
+  const room = resolveProjectRoom(p);
+  const L = room.length;
+  const W = room.width;
+  const facing = p.space.photoFacing ?? "top";
+  const margin = 0.25;
+  const clamp = (pt: { x: number; y: number }) => ({ x: round(Math.min(L - margin, Math.max(margin, pt.x))), y: round(Math.min(W - margin, Math.max(margin, pt.y))) });
+  const cct = current.cct;
+  const cri = current.fixtures[0]?.cri ?? 90;
+
+  const make = (ref: ReferenceFitting, layer: Layer, pos: { x: number; y: number; x2?: number; y2?: number }, extra: Partial<Draft> = {}): Draft => ({
+    layer,
+    type: ref.type,
+    lumens: ref.lumens,
+    watts: ref.watts,
+    beamAngle: ref.beamAngle,
+    cct,
+    cri,
+    mounting: ref.mounting,
+    specSource: "generic_reference",
+    referenceId: ref.id,
+    ipRating: ref.ipRating,
+    ...pos,
+    ...extra,
+  });
+
+  const drafts: Draft[] = [];
+  // general light: every ambient group shares the job of meeting the standard
+  const range = LUMEN_DENSITY[p.spaceType];
+  const target = Math.min(range.max, Math.max(range.min, range.target * DEFAULT_CONFIG.brightnessMultiplier[current.brightness]));
+  const areaSqFt = room.area * SQFT_PER_M2;
+  const adj = roomAdjustment(room, p.space.wallFinish).total;
+  const needed = areaSqFt * target * adj;
+
+  const ambient = reading.fittings.filter((f) => TYPE[f.kind].layer === "ambient" && f.kind !== "cove");
+  const share = (f: RenderReading["fittings"][number]) => (f.kind.includes("linear") ? f.runs.length : f.at.length);
+  const totalShare = ambient.reduce((t, f) => t + share(f), 0) || 1;
+
+  for (const f of reading.fittings) {
+    const t = TYPE[f.kind];
+    if (f.kind === "cove") {
+      // the cove follows the ceiling edge; keep the current one or draw it around the room
+      const existing = current.fixtures.filter((x) => x.type === "cove");
+      if (existing.length) drafts.push(...existing.map(({ id: _i, code: _c, ...rest }) => rest));
+      else {
+        const ref = fittingsOfType("cove")[0]!;
+        const i = 0.25;
+        for (const seg of [
+          { x: i, y: i, x2: L - i, y2: i },
+          { x: L - i, y: i, x2: L - i, y2: W - i },
+          { x: L - i, y: W - i, x2: i, y2: W - i },
+          { x: i, y: W - i, x2: i, y2: i },
+        ])
+          drafts.push(make(ref, "ambient", seg));
+      }
+      continue;
+    }
+    const refs = fittingsOfType(t.type, t.mounting);
+    if (!refs.length) continue;
+
+    if (f.kind.includes("linear") || (f.kind === "led_strip" && f.runs.length)) {
+      const segs = f.runs
+        .map((r) => {
+          const a = clamp(toPlan(r.from, L, W, facing));
+          const b = clamp(toPlan(r.to, L, W, facing));
+          return { x: a.x, y: a.y, x2: b.x, y2: b.y };
+        })
+        .filter((s) => Math.hypot(s.x2 - s.x, s.y2 - s.y) >= 0.4);
+      if (!segs.length) continue;
+      let ref = refs[0]!;
+      if (t.layer === "ambient") {
+        const length = segs.reduce((s, g) => s + Math.hypot(g.x2 - g.x, g.y2 - g.y), 0);
+        const want = (needed * share(f)) / totalShare / length;
+        ref = refs.reduce((best, r) => (Math.abs(r.lumens - want) < Math.abs(best.lumens - want) ? r : best));
+      }
+      const drop = t.mounting === "suspended" ? Math.round(Math.min(2, Math.max(0.3, room.ceilingHeight - 0.75 - 0.85)) * 100) / 100 : undefined;
+      for (const s of segs) drafts.push(make(ref, t.layer, s, drop !== undefined ? { suspensionLength: drop } : {}));
+      continue;
+    }
+
+    // tracks drawn as runs: place spots along them
+    const pts = f.at.length
+      ? f.at.map((a) => clamp(toPlan(a, L, W, facing)))
+      : f.kind === "track_spot"
+        ? f.runs.flatMap((r) => {
+            const a = toPlan(r.from, L, W, facing);
+            const b = toPlan(r.to, L, W, facing);
+            const n = Math.max(2, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 1.2));
+            return Array.from({ length: n }, (_, i) => clamp({ x: a.x + ((b.x - a.x) * (i + 0.5)) / n, y: a.y + ((b.y - a.y) * (i + 0.5)) / n }));
+          })
+        : [];
+    if (!pts.length) continue;
+    let ref = refs[Math.floor((refs.length - 1) / 2)]!;
+    if (t.layer === "ambient") {
+      const want = (needed * share(f)) / totalShare / pts.length;
+      ref = refs.reduce((best, r) => (Math.abs(r.lumens - want) < Math.abs(best.lumens - want) ? r : best));
+    }
+    const drop = t.type === "pendant" || t.type === "chandelier" ? Math.max(0.4, Math.min(0.9, room.ceilingHeight - 2.3)) : undefined;
+    for (const pt of pts) drafts.push(make(ref, t.layer, pt, drop !== undefined ? { suspensionLength: Math.round(drop * 100) / 100 } : {}));
+  }
+
+  if (!drafts.some((d) => d.layer === "ambient" || d.layer === "accent")) return null;
+  const counts = new Map<string, number>();
+  for (const d of drafts) counts.set(d.type, (counts.get(d.type) ?? 0) + 1);
+  return {
+    ...current,
+    id: newId("d"),
+    createdAt: Date.now(),
+    fixtures: assignCodes(drafts),
+    rationale: [
+      "Layout matched to the picture: lights are where the visual shows them.",
+      "Light output of each fitting is set by the Neuhom standard, so the room still gets the right amount of light.",
+      ...current.rationale.filter((r) => r.startsWith("The look")),
+    ],
+    edited: false,
+    inputs: designInputs(p),
+  };
+}

@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, RefreshCw, Sparkles, TriangleAlert } from "lucide-react";
+import { Loader2, RefreshCw, Sparkles, TriangleAlert, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/primitives";
 import type { Design } from "@/lib/design/types";
 import { useWorkspace } from "@/lib/project/store";
 import type { AssetMeta } from "@/lib/project/types";
 import { useAssetUrl } from "@/lib/project/useAssetUrl";
-import { createRender, renderFor, visualiseAvailable } from "@/lib/visual/client";
+import { createRender, matchPlanToRender, renderFor, visualiseAvailable } from "@/lib/visual/client";
+import { buildScene, sceneKey } from "@/lib/visual/scene";
 import { BeforeAfter } from "./BeforeAfter";
 
 /**
@@ -20,6 +21,9 @@ export function RelitView({ design, photos, auto = true }: { design: Design; pho
   const [photoId, setPhotoId] = useState(photos[0]!.id);
   const [available, setAvailable] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
+  const [matching, setMatching] = useState(false);
+  const setDesign = useWorkspace((s) => s.setDesign);
+  const saveVersion = useWorkspace((s) => s.saveVersion);
   const [error, setError] = useState<string | null>(null);
   const tried = useRef(new Set<string>());
 
@@ -36,15 +40,43 @@ export function RelitView({ design, photos, auto = true }: { design: Design; pho
     setBusy(true);
     setError(null);
     const res = await createRender(p, design, photoId);
-    setBusy(false);
     if (!res.ok) {
+      setBusy(false);
       setError(res.message);
       return;
     }
+    // make the plan follow the picture (unless the user has customised it)
+    let record = res.record;
+    let matched: Design | null = null;
+    if (!design.edited) {
+      setMatching(true);
+      matched = await matchPlanToRender(p, design, photoId, res.record.assetId);
+      setMatching(false);
+      if (matched) record = { ...record, key: sceneKey(buildScene(p, matched)) };
+    }
+    setBusy(false);
     update((x) => ({
       ...x,
-      renders: [...(x.renders ?? []).filter((r) => !res.prune.includes(r.assetId) && !(force && r.key === res.record.key && r.sourceAssetId === photoId)), res.record],
+      renders: [...(x.renders ?? []).filter((r) => !res.prune.includes(r.assetId) && !(force && r.key === res.record.key && r.sourceAssetId === photoId)), record],
     }));
+    if (matched) setDesign(matched, "Plan matched to the picture");
+  }
+
+  async function matchNow() {
+    if (!record || busy) return;
+    setBusy(true);
+    setMatching(true);
+    const matched = await matchPlanToRender(p, design, photoId, record.assetId);
+    setMatching(false);
+    setBusy(false);
+    if (!matched) {
+      setError("Couldn't read the lights in this picture. The plan is unchanged.");
+      return;
+    }
+    if (design.edited) saveVersion("Customised plan (before matching the picture)");
+    const rec = { ...record, key: sceneKey(buildScene(p, matched)) };
+    update((x) => ({ ...x, renders: [...(x.renders ?? []).filter((r) => r.id !== record.id), rec] }));
+    setDesign(matched, "Plan matched to the picture");
   }
 
   // first view of a design with this photo: create its visual automatically
@@ -80,8 +112,8 @@ export function RelitView({ design, photos, auto = true }: { design: Design; pho
               {busy || available === null ? (
                 <>
                   <Loader2 className="h-5 w-5 animate-spin text-brass" />
-                  <div className="text-[14px] font-semibold">Lighting up your room…</div>
-                  <p className="text-[12.5px] text-muted">Creating a picture of your space with this design. About 10–30 seconds.</p>
+                  <div className="text-[14px] font-semibold">{matching ? "Matching the plan to the picture…" : "Lighting up your room…"}</div>
+                  <p className="text-[12.5px] text-muted">{matching ? "Reading where each light sits in the picture, then sizing every fitting with the Neuhom standard." : "Creating a picture of your space with this design. About 20–40 seconds."}</p>
                 </>
               ) : error ? (
                 <>
@@ -102,7 +134,16 @@ export function RelitView({ design, photos, auto = true }: { design: Design; pho
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2.5 print:hidden">
-        <p className="text-[12px] leading-snug text-muted">Concept visual: shows the mood. Light positions are approximate — the fitting list is the specification.</p>
+        <p className="text-[12px] leading-snug text-muted">
+          {design.matchedRender && record?.assetId === design.matchedRender
+            ? "The plan and fitting list follow this picture: same lights, same places. Light output is sized by the Neuhom standard."
+            : "Concept visual: shows the mood. Light positions are approximate — the fitting list is the specification."}
+        </p>
+        {record && design.matchedRender !== record.assetId && !busy && (
+          <Button size="sm" variant="ghost" onClick={matchNow} icon={<Wand2 className="h-3.5 w-3.5" />}>
+            Match plan to this picture
+          </Button>
+        )}
         <div className="flex items-center gap-2">
           {photos.length > 1 && (
             <select

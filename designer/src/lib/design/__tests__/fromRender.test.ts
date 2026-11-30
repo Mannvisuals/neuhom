@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { defaultRequirements, defaultSpace } from "@/lib/project/options";
+import type { Project } from "@/lib/project/types";
+import { evaluateDesign } from "../evaluate";
+import { designFromRender, renderReadingSchema, toPlan } from "../fromRender";
+import { generateDesign } from "../generate";
+
+const ft = (v: number) => v / 3.28084;
+const office = (): Project => ({
+  id: "p", name: "", spaceType: "office", style: "modern", city: "", kind: "renovation", createdAt: 0, updatedAt: 0, step: "plan", assets: [], analysis: null, design: null, versions: [],
+  space: { ...defaultSpace(), length: { value: ft(20), unknown: false }, width: { value: ft(15), unknown: false }, ceilingHeight: { value: ft(10), unknown: false } },
+  requirements: defaultRequirements("office"),
+});
+
+// what the picture in the user's screenshot shows: 4 staggered hanging linears and a track of spots on the right
+const reading = renderReadingSchema.parse({
+  fittings: [
+    {
+      kind: "suspended_linear",
+      runs: [
+        { from: { across: 0.15, depth: 0.45 }, to: { across: 0.45, depth: 0.45 } },
+        { from: { across: 0.25, depth: 0.3 }, to: { across: 0.45, depth: 0.3 } },
+        { from: { across: 0.5, depth: 0.3 }, to: { across: 0.65, depth: 0.3 } },
+        { from: { across: 0.55, depth: 0.45 }, to: { across: 0.8, depth: 0.45 } },
+      ],
+    },
+    { kind: "track_spot", at: [{ across: 0.75, depth: 0.25 }, { across: 0.82, depth: 0.3 }, { across: 0.9, depth: 0.35 }], aimedAt: "wall" },
+  ],
+});
+
+describe("plan from the picture", () => {
+  it("maps room positions seen from the camera onto the plan", () => {
+    expect(toPlan({ across: 0, depth: 0 }, 10, 8, "top")).toEqual({ x: 0, y: 0 });
+    expect(toPlan({ across: 1, depth: 1 }, 10, 8, "top")).toEqual({ x: 10, y: 8 });
+    // camera facing the left wall: far = x 0, camera's left = bottom of the plan
+    expect(toPlan({ across: 0, depth: 0 }, 10, 8, "left")).toEqual({ x: 0, y: 8 });
+  });
+
+  it("places exactly the lights the picture shows, where it shows them", () => {
+    const p = office();
+    const current = generateDesign(p);
+    const d = designFromRender(p, current, reading)!;
+    const linears = d.fixtures.filter((f) => f.type === "linear_profile");
+    const spots = d.fixtures.filter((f) => f.type === "track_spot");
+    expect(linears.length).toBe(4);
+    expect(spots.length).toBe(3);
+    for (const f of linears) {
+      expect(f.mounting).toBe("suspended");
+      expect(f.suspensionLength).toBeGreaterThan(1);
+    }
+    // first run: 15%→45% across a 20 ft room, 45% deep in a 15 ft room
+    expect(linears[0]!.x).toBeCloseTo(ft(20) * 0.15, 2);
+    expect(linears[0]!.y).toBeCloseTo(ft(15) * 0.45, 2);
+    expect(d.matchedRender).toBeUndefined();
+  });
+
+  it("sizes the light output with the Neuhom standard, not the picture", () => {
+    const p = office();
+    const d = designFromRender(p, generateDesign(p), reading)!;
+    const m = evaluateDesign(p, d);
+    // the runs are short, so the engine picks the brightest suspended linear; density is reported honestly
+    expect(m.density.effective).toBeGreaterThan(0);
+    expect(d.fixtures.filter((f) => f.type === "linear_profile").every((f) => f.lumens === d.fixtures[0]!.lumens)).toBe(true);
+  });
+
+  it("keeps the current plan when the picture shows nothing usable", () => {
+    const p = office();
+    expect(designFromRender(p, generateDesign(p), { fittings: [] })).toBeNull();
+  });
+});
