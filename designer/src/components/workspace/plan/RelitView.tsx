@@ -22,6 +22,7 @@ export function RelitView({ design, photos, auto = true }: { design: Design; pho
   const [available, setAvailable] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [matching, setMatching] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const setDesign = useWorkspace((s) => s.setDesign);
   const saveVersion = useWorkspace((s) => s.saveVersion);
   const [error, setError] = useState<string | null>(null);
@@ -39,44 +40,47 @@ export function RelitView({ design, photos, auto = true }: { design: Design; pho
     if (busy) return;
     setBusy(true);
     setError(null);
+    setNotice(null);
     const res = await createRender(p, design, photoId);
     if (!res.ok) {
       setBusy(false);
       setError(res.message);
       return;
     }
-    // make the plan follow the picture (unless the user has customised it)
+    // make the plan follow the picture; a customised plan is kept in Versions first
     let record = res.record;
-    let matched: Design | null = null;
-    if (!design.edited) {
-      setMatching(true);
-      matched = await matchPlanToRender(p, design, photoId, res.record.assetId);
-      setMatching(false);
-      if (matched) record = { ...record, key: sceneKey(buildScene(p, matched)) };
-    }
+    setMatching(true);
+    const m = await matchPlanToRender(p, design, photoId, res.record.assetId);
+    setMatching(false);
+    if (m.ok) record = { ...record, key: sceneKey(buildScene(p, m.design)) };
+    else setNotice(`The plan wasn't changed: ${m.reason}. Tap "Match plan to this picture" to try again.`);
     setBusy(false);
     update((x) => ({
       ...x,
       renders: [...(x.renders ?? []).filter((r) => !res.prune.includes(r.assetId) && !(force && r.key === res.record.key && r.sourceAssetId === photoId)), record],
     }));
-    if (matched) setDesign(matched, "Plan matched to the picture");
+    if (m.ok) {
+      if (design.edited) saveVersion("Customised plan (before matching the picture)");
+      setDesign(m.design, "Plan matched to the picture");
+    }
   }
 
   async function matchNow() {
     if (!record || busy) return;
     setBusy(true);
     setMatching(true);
-    const matched = await matchPlanToRender(p, design, photoId, record.assetId);
+    setNotice(null);
+    const m = await matchPlanToRender(p, design, photoId, record.assetId);
     setMatching(false);
     setBusy(false);
-    if (!matched) {
-      setError("Couldn't read the lights in this picture. The plan is unchanged.");
+    if (!m.ok) {
+      setNotice(`The plan wasn't changed: ${m.reason}.`);
       return;
     }
     if (design.edited) saveVersion("Customised plan (before matching the picture)");
-    const rec = { ...record, key: sceneKey(buildScene(p, matched)) };
+    const rec = { ...record, key: sceneKey(buildScene(p, m.design)) };
     update((x) => ({ ...x, renders: [...(x.renders ?? []).filter((r) => r.id !== record.id), rec] }));
-    setDesign(matched, "Plan matched to the picture");
+    setDesign(m.design, "Plan matched to the picture");
   }
 
   // first view of a design with this photo: create its visual automatically
@@ -139,8 +143,9 @@ export function RelitView({ design, photos, auto = true }: { design: Design; pho
             ? "The plan and fitting list follow this picture: same lights, same places. Light output is sized by the Neuhom standard."
             : "Concept visual: shows the mood. Light positions are approximate — the fitting list is the specification."}
         </p>
+        {notice && <p className="w-full text-[12.5px] text-warn">{notice}</p>}
         {record && design.matchedRender !== record.assetId && !busy && (
-          <Button size="sm" variant="ghost" onClick={matchNow} icon={<Wand2 className="h-3.5 w-3.5" />}>
+          <Button size="sm" onClick={matchNow} icon={<Wand2 className="h-3.5 w-3.5" />}>
             Match plan to this picture
           </Button>
         )}

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { defaultRequirements, defaultSpace } from "@/lib/project/options";
 import type { Project } from "@/lib/project/types";
 import { evaluateDesign } from "../evaluate";
-import { designFromRender, renderReadingSchema, toPlan } from "../fromRender";
+import { designFromRender, normaliseGroup, renderReadingSchema, toPlan } from "../fromRender";
 import { generateDesign } from "../generate";
 
 const ft = (v: number) => v / 3.28084;
@@ -66,5 +66,23 @@ describe("plan from the picture", () => {
   it("keeps the current plan when the picture shows nothing usable", () => {
     const p = office();
     expect(designFromRender(p, generateDesign(p), { fittings: [] })).toBeNull();
+  });
+});
+
+describe("/api/read-render answers", () => {
+  it("accepts near-miss names and percentages", () => {
+    const g = renderReadingSchema.shape.fittings.element.parse(normaliseGroup({ kind: "Hanging linear", runs: [{ from: { across: "15%", depth: 45 }, to: { across: 0.45, depth: "0.45" } }] }));
+    expect(g.kind).toBe("suspended_linear");
+    expect(g.runs[0]!.from).toEqual({ across: 0.15, depth: 0.45 });
+    expect(g.runs[0]!.to).toEqual({ across: 0.45, depth: 0.45 });
+  });
+
+  it("reports not configured without an AI key", async () => {
+    const { POST } = await import("@/app/api/read-render/route");
+    const k = process.env.ANTHROPIC_API_KEY;
+    delete process.env.ANTHROPIC_API_KEY;
+    const res = await POST(new Request("http://x", { method: "POST", body: "{}" }));
+    expect(res.status).toBe(503);
+    if (k !== undefined) process.env.ANTHROPIC_API_KEY = k;
   });
 });

@@ -208,3 +208,28 @@ export function designFromRender(p: Project, current: Design, reading: RenderRea
     inputs: designInputs(p),
   };
 }
+
+/** Accept near-miss answers: "hanging linear", "Downlights", "45" for 45 %, numbers as text. */
+const KIND_ALIASES: Record<string, (typeof RENDER_KINDS)[number]> = {
+  hanging_linear: "suspended_linear", suspended_linears: "suspended_linear", pendant_linear: "suspended_linear", linear_pendant: "suspended_linear",
+  downlight: "recessed_downlight", downlights: "recessed_downlight", recessed_downlights: "recessed_downlight", spot: "cob_spot", spotlight: "cob_spot", spots: "cob_spot",
+  track: "track_spot", track_light: "track_spot", track_lights: "track_spot", track_spots: "track_spot", strip: "led_strip", led_strips: "led_strip",
+  linear: "linear_profile", linear_profiles: "linear_profile", panels: "panel", pendants: "pendant", wall_lights: "wall_light", cove_light: "cove", cove_lighting: "cove",
+};
+export function normaliseGroup(g: unknown): unknown {
+  if (!g || typeof g !== "object") return g;
+  const o = { ...(g as Record<string, unknown>) };
+  if (typeof o.kind === "string") {
+    const k = o.kind.trim().toLowerCase().replace(/[\s-]+/g, "_");
+    o.kind = (RENDER_KINDS as readonly string[]).includes(k) ? k : KIND_ALIASES[k] ?? k;
+  }
+  const num = (v: unknown) => {
+    const n = typeof v === "string" ? Number(v.replace("%", "")) : typeof v === "number" ? v : NaN;
+    return Number.isFinite(n) ? (n > 1 ? n / 100 : n) : 0.5;
+  };
+  const pt = (v: unknown) => (v && typeof v === "object" ? { across: num((v as Record<string, unknown>).across), depth: num((v as Record<string, unknown>).depth) } : v);
+  if (Array.isArray(o.at)) o.at = o.at.map(pt);
+  if (Array.isArray(o.runs)) o.runs = o.runs.map((r) => (r && typeof r === "object" ? { from: pt((r as Record<string, unknown>).from), to: pt((r as Record<string, unknown>).to) } : r));
+  if (typeof o.aimedAt === "string" && !["none", "wall", "desks", "shelves", "table", "artwork"].includes(o.aimedAt)) o.aimedAt = "none";
+  return o;
+}

@@ -9,7 +9,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { RENDER_KINDS, renderReadingSchema, type RenderReading } from "@/lib/design/fromRender";
+import { RENDER_KINDS, normaliseGroup, renderReadingSchema, type RenderReading } from "@/lib/design/fromRender";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -76,14 +76,19 @@ export async function POST(req: Request) {
     // keep each fitting group that is valid on its own
     const groups = Array.isArray((raw as { fittings?: unknown })?.fittings) ? ((raw as { fittings: unknown[] }).fittings) : [];
     const fittings = groups.flatMap((g) => {
-      const one = renderReadingSchema.shape.fittings.element.safeParse(g);
+      const one = renderReadingSchema.shape.fittings.element.safeParse(normaliseGroup(g));
       return one.success ? [one.data] : [];
     });
     console.log("Read render", { ms: Date.now() - started, groups: fittings.map((f) => `${f.kind}:${f.at.length || f.runs.length}`) });
-    if (!fittings.length) return NextResponse.json({ ok: false, message: "no fittings found" } satisfies ReadRenderResponse, { status: 422 });
+    if (!fittings.length) {
+      console.error("Read render: nothing usable", { stop: r.stop_reason, text: text.slice(0, 400) });
+      return NextResponse.json({ ok: false, message: raw ? "no new lights could be identified in the picture" : "the reading came back in an unexpected form" } satisfies ReadRenderResponse, { status: 422 });
+    }
     return NextResponse.json({ ok: true, reading: { fittings } } satisfies ReadRenderResponse);
   } catch (err) {
     console.error("Read render failed", err instanceof Anthropic.APIError ? `${err.status} ${err.message}` : err);
-    return NextResponse.json({ ok: false, message: "reading failed" } satisfies ReadRenderResponse, { status: 502 });
+    const timeout = err instanceof Anthropic.APIConnectionTimeoutError;
+    return NextResponse.json({ ok: false, message: timeout ? "reading the picture took too long" : `the AI service returned an error${err instanceof Anthropic.APIError && err.status ? ` (${err.status})` : ""}` } satisfies ReadRenderResponse, { status: 502 });
   }
 }
+

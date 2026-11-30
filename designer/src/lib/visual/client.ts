@@ -96,9 +96,9 @@ export async function createRender(
  * follows it. Returns null when the reading isn't available or usable; the
  * current plan is then kept.
  */
-export async function matchPlanToRender(p: Project, design: Design, sourceAssetId: string, renderAssetId: string): Promise<Design | null> {
+export async function matchPlanToRender(p: Project, design: Design, sourceAssetId: string, renderAssetId: string): Promise<{ ok: true; design: Design } | { ok: false; reason: string }> {
   const [before, after] = await Promise.all([repository.getAsset(sourceAssetId), repository.getAsset(renderAssetId)]);
-  if (!before || !after) return null;
+  if (!before || !after) return { ok: false, reason: "the pictures couldn't be found in this browser" };
   const [b, a] = await Promise.all([shrinkWithSize(before, 1024), shrinkWithSize(after, 1024)]);
   const room = resolveProjectRoom(p);
   try {
@@ -111,11 +111,16 @@ export async function matchPlanToRender(p: Project, design: Design, sourceAssetI
         room: { spaceType: p.spaceType, lengthM: room.length, widthM: room.width, ceilingM: room.ceilingHeight },
       }),
     });
-    const json = (await res.json()) as ReadRenderResponse;
-    if (!json.ok) return null;
+    let json: ReadRenderResponse;
+    try {
+      json = (await res.json()) as ReadRenderResponse;
+    } catch {
+      return { ok: false, reason: res.status === 504 ? "reading the picture took too long" : `the reading service returned an error (${res.status})` };
+    }
+    if (!json.ok) return { ok: false, reason: json.message };
     const next = designFromRender(p, design, json.reading);
-    return next ? { ...next, matchedRender: renderAssetId } : null;
+    return next ? { ok: true, design: { ...next, matchedRender: renderAssetId } } : { ok: false, reason: "no general or accent lights were found in the picture" };
   } catch {
-    return null;
+    return { ok: false, reason: "couldn't reach the reading service" };
   }
 }
