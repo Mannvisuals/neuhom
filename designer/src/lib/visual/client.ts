@@ -6,6 +6,7 @@ import { repository } from "@/lib/project/repository";
 import type { Project, RenderRecord } from "@/lib/project/types";
 import { buildScene, sceneKey } from "./scene";
 import type { VisualiseResponse } from "@/app/api/visualise/route";
+import type { CheckVisualResponse } from "@/app/api/check-visual/route";
 
 const MAX_EDGE = 1280;
 const MAX_RENDERS = 12;
@@ -48,38 +49,62 @@ export async function visualiseAvailable(): Promise<boolean> {
  * Relight `sourceAssetId` with `design`. Returns the new render record (already
  * stored) or an error message.
  */
+export type RenderPhase = "drawing" | "checking" | "fixing";
+
+async function postJson<T>(url: string, body: unknown): Promise<{ status: number; json: T | null }> {
+  try {
+    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    try {
+      return { status: res.status, json: (await res.json()) as T };
+    } catch {
+      return { status: res.status, json: null };
+    }
+  } catch {
+    return { status: 0, json: null };
+  }
+}
+
+const b64ToBlob = (b64: string, type: string) => new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type });
+
+/**
+ * Relight `sourceAssetId` with `design`, then have the picture checked
+ * against the plan; if lights are missing or wrong, redo it once with the
+ * checker's fixes. Returns the new render record (already stored) or an
+ * error message.
+ */
 export async function createRender(
   p: Project,
   design: Design,
   sourceAssetId: string,
+  onPhase?: (ph: RenderPhase) => void,
 ): Promise<{ ok: true; record: RenderRecord; prune: string[] } | { ok: false; code: string; message: string }> {
   const blob = await repository.getAsset(sourceAssetId);
   if (!blob) return { ok: false, code: "invalid_request", message: "The photo couldn't be found in this browser." };
   const scene = buildScene(p, design);
   const { data, aspect } = await shrinkWithSize(blob);
+  const ask = (extra: Record<string, unknown> = {}) => postJson<VisualiseResponse>("/api/visualise", { image: { mediaType: "image/jpeg", data }, aspect, scene, ...extra });
 
-  let res: Response;
-  try {
-    res = await fetch("/api/visualise", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ image: { mediaType: "image/jpeg", data }, aspect, scene }),
-    });
-  } catch {
-    return { ok: false, code: "failed", message: "Couldn't reach the visual service. Check your connection." };
+  onPhase?.("drawing");
+  const first = await ask();
+  if (!first.json) {
+    return { ok: false, code: "failed", message: first.status === 0 ? "Couldn't reach the visual service. Check your connection." : first.status === 504 ? "The visual took too long. Please try again." : `The visual service returned an error (${first.status}).` };
   }
-  let json: VisualiseResponse;
-  try {
-    json = (await res.json()) as VisualiseResponse;
-  } catch {
-    return { ok: false, code: "failed", message: res.status === 504 ? "The visual took too long. Please try again." : `The visual service returned an error (${res.status}).` };
-  }
-  if (!json.ok) return json;
+  if (!first.json.ok) return first.json;
+  let result = first.json;
 
-  const bytes = Uint8Array.from(atob(json.image), (c) => c.charCodeAt(0));
+  // self-check: does the picture show the planned lights? one corrected retry if not
+  onPhase?.("checking");
+  const small = await shrinkWithSize(b64ToBlob(result.image, result.mediaType));
+  const check = await postJson<CheckVisualResponse>("/api/check-visual", { image: { mediaType: "image/jpeg", data: small.data }, scene });
+  if (check.json?.ok && !check.json.matches && check.json.problems.length) {
+    onPhase?.("fixing");
+    const second = await ask({ fixes: check.json.problems, fixesToken: check.json.token });
+    if (second.json?.ok) result = second.json;
+  }
+
   const assetId = newId("r");
-  await repository.putAsset(assetId, new Blob([bytes], { type: json.mediaType }));
-  const record: RenderRecord = { id: newId("rv"), assetId, sourceAssetId, key: sceneKey(scene), concept: design.concept, createdAt: Date.now(), model: json.model };
+  await repository.putAsset(assetId, b64ToBlob(result.image, result.mediaType));
+  const record: RenderRecord = { id: newId("rv"), assetId, sourceAssetId, key: sceneKey(scene), concept: design.concept, createdAt: Date.now(), model: result.model };
 
   // keep storage bounded: drop the oldest renders beyond the limit
   const existing = p.renders ?? [];

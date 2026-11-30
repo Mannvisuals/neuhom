@@ -27,7 +27,7 @@ import { useAssetUrl } from "@/lib/project/useAssetUrl";
 import { NightPreview } from "./NightPreview";
 import { RelitView } from "./RelitView";
 import { photoWalls } from "@/lib/visual/scene";
-import type { Wall } from "@/lib/project/types";
+import type { FurnitureRow, Wall } from "@/lib/project/types";
 
 type PhotoPos = "left_wall" | "far_wall" | "right_wall" | "near_wall";
 const PHOTO_POS: { value: PhotoPos; label: string }[] = [
@@ -36,6 +36,44 @@ const PHOTO_POS: { value: PhotoPos; label: string }[] = [
   { value: "right_wall", label: "On the right" },
   { value: "near_wall", label: "Behind the camera" },
 ];
+
+const POS_WORD = { top: "back", middle: "middle", bottom: "front", left: "left", centre: "centre", right: "right" } as const;
+
+function RowsEditor({ rows, onChange }: { rows: FurnitureRow[]; onChange: (rows: FurnitureRow[]) => void }) {
+  const set = (i: number, patch: Partial<FurnitureRow>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-line bg-surface px-4 py-3.5 print:hidden">
+      <div className="text-[13px] font-medium">Desks and tables we found — lights follow these. Fix anything that looks wrong.</div>
+      {rows.map((r, i) => (
+        <div key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
+          <span className="min-w-[180px] text-ink-2">
+            {r.kind === "desks" ? "Desks" : r.kind[0]!.toUpperCase() + r.kind.slice(1)}
+            {r.at ? ` at the ${POS_WORD[r.at.y]}${r.at.x === "centre" ? "" : ` ${POS_WORD[r.at.x]}`}` : ""}
+          </span>
+          <div className="flex gap-1" role="radiogroup" aria-label="Which way they run">
+            {(["left_to_right", "top_to_bottom"] as const).map((dir) => (
+              <button
+                key={dir}
+                type="button"
+                role="radio"
+                aria-checked={r.runs === dir}
+                onClick={() => set(i, { runs: dir })}
+                className={cn("rounded-full border px-2.5 py-0.5 text-[12px] font-medium", r.runs === dir ? "border-ink bg-ink text-canvas" : "border-line-strong bg-surface text-ink-2 hover:text-ink")}
+              >
+                {dir === "left_to_right" ? "Run left–right" : "Run front–back"}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button type="button" aria-label="One row fewer" onClick={() => set(i, { count: Math.max(1, r.count - 1) })} className="h-6 w-6 rounded border border-line-strong text-ink-2 hover:text-ink">−</button>
+            <span className="min-w-[52px] text-center">{r.count} {r.count === 1 ? "row" : "rows"}</span>
+            <button type="button" aria-label="One row more" onClick={() => set(i, { count: Math.min(8, r.count + 1) })} className="h-6 w-6 rounded border border-line-strong text-ink-2 hover:text-ink">+</button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function PhotoWallPicker({ label, current, onPick }: { label: string; current: PhotoPos; onPick: (p: PhotoPos) => void }) {
   return (
@@ -147,6 +185,15 @@ export function PlanStep() {
     update(() => next);
     if (design.edited) saveVersion("Customised plan (before moving the feature wall)");
     setDesign(generateDesign(next, design.concept), "Feature wall set from your photo");
+  }
+
+  /** The user corrects the desk/table groups the AI found; the plan follows. */
+  function changeRows(rows: FurnitureRow[]) {
+    if (!design) return;
+    const next = { ...p, space: { ...p.space, rows } };
+    update(() => next);
+    if (design.edited) saveVersion("Customised plan (before changing the desk groups)");
+    setDesign(generateDesign(next, design.concept), "Desk groups corrected");
   }
 
   function refresh() {
@@ -329,6 +376,7 @@ export function PlanStep() {
                 <h2 className="text-[17px] font-semibold">What we noticed in your photos</h2>
                 <p className="mt-0.5 text-[13px] text-muted">AI observations to help you check the plan. Light quantities always come from the Neuhom standard.</p>
               </div>
+              {!!p.space.rows?.length && <RowsEditor rows={p.space.rows} onChange={changeRows} />}
               <div className="grid gap-3 md:grid-cols-2">
                 <ul className="flex flex-col gap-2 rounded-lg border border-line bg-surface px-4 py-3.5">
                   {p.aiReading.reading.observations.map((o, i) => (

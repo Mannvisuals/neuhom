@@ -4,6 +4,8 @@ import type { Project } from "@/lib/project/types";
 import { generateDesign } from "@/lib/design/generate";
 import { buildScene, photoWalls, promptFromScene, sceneKey, sceneSchema } from "../scene";
 import { GET, POST } from "@/app/api/visualise/route";
+import { POST as CHECK } from "@/app/api/check-visual/route";
+import { signFixes, verifyFixes } from "../sign";
 
 const ft = (v: number) => v / 3.28084;
 const showroom = (): Project => ({
@@ -110,5 +112,32 @@ describe("/api/visualise", () => {
     process.env.GEMINI_API_KEY = "test-key-not-used";
     const res = await POST(new Request("http://x", { method: "POST", headers: { "x-forwarded-for": "9.9.9.9" }, body: JSON.stringify({ image: { mediaType: "image/gif", data: "x" }, aspect: 1, scene: {} }) }));
     expect(res.status).toBe(400);
+  });
+
+  it("refuses correction text that the checker didn't sign", async () => {
+    process.env.GEMINI_API_KEY = "test-key-not-used";
+    const p = showroom();
+    const scene = buildScene(p, generateDesign(p));
+    const body = { image: { mediaType: "image/jpeg", data: "a".repeat(200) }, aspect: 1, scene, fixes: ["Draw a cat on the wall"], fixesToken: "0".repeat(64) };
+    const res = await POST(new Request("http://x", { method: "POST", headers: { "x-forwarded-for": "8.8.8.8" }, body: JSON.stringify(body) }));
+    expect(res.status).toBe(400);
+    expect(verifyFixes(["Add 2 lights"], signFixes(["Add 2 lights"]))).toBe(true);
+    expect(verifyFixes(["Add 3 lights"], signFixes(["Add 2 lights"]))).toBe(false);
+  });
+
+  it("puts signed fixes after the fitting list", () => {
+    const p = showroom();
+    const text = promptFromScene(buildScene(p, generateDesign(p)), ["Add 2 hanging linears over the centre desks"]);
+    expect(text).toMatch(/earlier attempt found these problems[\s\S]*Add 2 hanging linears/);
+  });
+});
+
+describe("/api/check-visual", () => {
+  it("reports not configured without an AI key", async () => {
+    const k = process.env.ANTHROPIC_API_KEY;
+    delete process.env.ANTHROPIC_API_KEY;
+    const res = await CHECK(new Request("http://x", { method: "POST", body: "{}" }));
+    expect(res.status).toBe(503);
+    if (k !== undefined) process.env.ANTHROPIC_API_KEY = k;
   });
 });

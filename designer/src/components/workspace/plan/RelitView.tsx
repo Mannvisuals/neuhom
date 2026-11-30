@@ -7,7 +7,7 @@ import type { Design } from "@/lib/design/types";
 import { useWorkspace } from "@/lib/project/store";
 import type { AssetMeta } from "@/lib/project/types";
 import { useAssetUrl } from "@/lib/project/useAssetUrl";
-import { createRender, renderFor, visualiseAvailable } from "@/lib/visual/client";
+import { createRender, renderFor, visualiseAvailable, type RenderPhase } from "@/lib/visual/client";
 import { BeforeAfter } from "./BeforeAfter";
 
 /**
@@ -20,6 +20,7 @@ export function RelitView({ design, photos, auto = true }: { design: Design; pho
   const [photoId, setPhotoId] = useState(photos[0]!.id);
   const [available, setAvailable] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<RenderPhase>("drawing");
   const [error, setError] = useState<string | null>(null);
   const tried = useRef(new Set<string>());
 
@@ -35,7 +36,7 @@ export function RelitView({ design, photos, auto = true }: { design: Design; pho
     if (busy) return;
     setBusy(true);
     setError(null);
-    const res = await createRender(p, design, photoId);
+    const res = await createRender(p, design, photoId, setPhase);
     setBusy(false);
     if (!res.ok) {
       setError(res.message);
@@ -80,8 +81,14 @@ export function RelitView({ design, photos, auto = true }: { design: Design; pho
               {busy || available === null ? (
                 <>
                   <Loader2 className="h-5 w-5 animate-spin text-brass" />
-                  <div className="text-[14px] font-semibold">Lighting up your room…</div>
-                  <p className="text-[12.5px] text-muted">Creating a picture of your space with this design. About 10–30 seconds.</p>
+                  <div className="text-[14px] font-semibold">{phase === "checking" ? "Checking it matches your plan…" : phase === "fixing" ? "Fixing a few lights…" : "Lighting up your room…"}</div>
+                  <p className="text-[12.5px] text-muted">
+                    {phase === "checking"
+                      ? "Counting the lights in the picture against the fitting list."
+                      : phase === "fixing"
+                        ? "Some lights didn't match the plan, so the picture is being redone with corrections."
+                        : "Creating a picture of your space with this design. About 20–40 seconds."}
+                  </p>
                 </>
               ) : error ? (
                 <>
