@@ -150,6 +150,12 @@ export function resolvePreferences(p: Project, concept: Concept): ResolvedPrefer
             ? "surface_downlight"
             : "recessed_downlight";
     wantCove = b.cove === "yes";
+    // Kitchens and bathrooms: downlights + task light. A cove or linear profiles only when
+    // the client asks for them by name (the AI sometimes picks them for a "modern" look).
+    const asked = (h: string) => !!b.honoured?.includes(h);
+    if ((space === "kitchen" || space === "bathroom") && !asked("Cove lighting")) wantCove = false;
+    if ((space === "kitchen" || space === "bathroom") && ambientType === "linear_profile" && !asked("Linear profiles") && !asked("Hanging linear lights"))
+      ambientType = recess ? "recessed_downlight" : "surface_downlight";
     wantAccent = b.accent !== "none";
     if (b.accent === "track" || !recess) accentType = "track_spot";
     else if (b.accent === "spots") accentType = "cob_spot";

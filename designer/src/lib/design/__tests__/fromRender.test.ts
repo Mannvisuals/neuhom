@@ -4,6 +4,7 @@ import type { Project } from "@/lib/project/types";
 import { evaluateDesign } from "../evaluate";
 import { designFromRender, normaliseGroup, renderReadingSchema, toPlan } from "../fromRender";
 import { generateDesign } from "../generate";
+import { ruleBrief } from "../brief";
 
 const ft = (v: number) => v / 3.28084;
 const office = (): Project => ({
@@ -115,5 +116,34 @@ describe("picture matching keeps the engineering essentials (galley kitchen feed
     const m = designFromRender(p, d, twoAtFarEnd)!;
     expect(m.fixtures.filter((f) => f.type === "led_strip" && f.layer === "task").length).toBe(2);
     expect(m.fixtures.filter((f) => f.layer === "ambient").length).toBe(d.fixtures.filter((f) => f.layer === "ambient").length);
+  });
+});
+
+describe("kitchen guard against a 'modern' AI look (galley feedback)", () => {
+  it("an AI look with linear profiles and a cove still gives a kitchen downlights, counter strips, no cove", () => {
+    const p: Project = {
+      ...office(),
+      spaceType: "kitchen",
+      space: { ...defaultSpace(), counterWalls: ["left", "right"], length: { value: ft(7), unknown: false }, width: { value: ft(14), unknown: false }, ceilingHeight: { value: ft(9), unknown: false } },
+      requirements: { ...defaultRequirements("kitchen"), brief: { source: "ai", headline: "x", concept: "tailored", cct: "3000", brightness: "balanced", ambient: "linear_profiles", accent: "none", accentTarget: "shelves", cove: "yes", decorative: "none", extras: ["shelf_strip"], budget: "standard", ceiling: "false_ceiling", rationale: [] } },
+    };
+    const d = generateDesign(p, "tailored");
+    expect(d.fixtures.some((f) => f.type === "cove")).toBe(false);
+    expect(d.fixtures.some((f) => f.type === "linear_profile")).toBe(false);
+    expect(d.fixtures.filter((f) => f.type === "recessed_downlight").length).toBeGreaterThanOrEqual(4);
+    expect(d.fixtures.filter((f) => f.type === "led_strip" && f.layer === "task").length).toBe(2);
+    expect(d.fixtures.filter((f) => f.layer === "ambient").every((f) => f.cct === 4000)).toBe(true);
+  });
+  it("a client who asks for linear lights in the kitchen gets them, along the room", () => {
+    const p: Project = {
+      ...office(),
+      spaceType: "kitchen",
+      space: { ...defaultSpace(), length: { value: ft(7), unknown: false }, width: { value: ft(14), unknown: false }, ceilingHeight: { value: ft(9), unknown: false } },
+      requirements: { ...defaultRequirements("kitchen"), vibe: "linear profile lights" },
+    };
+    p.requirements.brief = ruleBrief(p);
+    const runs = generateDesign(p, "tailored").fixtures.filter((f) => f.type === "linear_profile");
+    expect(runs.length).toBeGreaterThan(0);
+    for (const f of runs) expect(Math.hypot(f.x2! - f.x, f.y2! - f.y)).toBeGreaterThan(ft(14) * 0.5);
   });
 });

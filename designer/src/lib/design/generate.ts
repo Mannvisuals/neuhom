@@ -401,17 +401,19 @@ function linearProfileLayout(project: Project, room: ResolvedRoom, prefs: Resolv
   const minRuns = row ? Math.max(1, Math.min(20, row.count)) : Math.max(1, Math.ceil(cross / 2.6));
   for (const ref of refs) {
     const maxRuns = row ? minRuns : Math.max(minRuns, Math.ceil(required / (ref.lumens * fullRun)) + 1);
-    for (let n = minRuns; n <= maxRuns; n++) {
+    // fewer runs than the width suggests are allowed (with a small evenness penalty) rather than stub-length runs
+    for (let n = row ? minRuns : 1; n <= maxRuns; n++) {
       let run = fullRun;
       // one or two dim runs would still be too bright: shorten them
-      if (densityOf(ref, n, run) > range.max * 1.1 && n === minRuns) {
-        run = Math.max(1.2, Math.min(fullRun, required / (ref.lumens * n)));
+      if (densityOf(ref, n, run) > range.max * 1.1) {
+        // never chop a run to a stub: at least 60% of the room's length
+        run = Math.max(1.2, fullRun * 0.6, Math.min(fullRun, required / (ref.lumens * n)));
         if (suspended) run = Math.max(1, Math.round(run / MODULE)) * MODULE;
       }
       const d = densityOf(ref, n, run);
       const inRange = d >= range.min * 0.95 && d <= range.max * 1.1;
       // in range first, then close to target, then fewer runs (cleaner ceiling)
-      const dev = (inRange ? 0 : 1000) + Math.abs(d - target) / target + n * 0.15;
+      const dev = (inRange ? 0 : 1000) + Math.abs(d - target) / target + n * 0.15 + Math.max(0, minRuns - n) * 0.5;
       if (!best || dev < best.dev) best = { ref, n, run, dev };
     }
   }
