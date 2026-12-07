@@ -22,7 +22,7 @@ import {
 import type { Project, Wall, Zone } from "@/lib/project/types";
 import { fixtureLabel } from "@/lib/project/options";
 import { designInputs } from "./inputs";
-import { fittingsOfType, type ReferenceFitting } from "./reference";
+import { fittingsOfType, referenceById, type ReferenceFitting } from "./reference";
 import { resolvePreferences, type ResolvedPreferences } from "./preferences";
 import { pointOnWall, resolveProjectRoom, toRoomInput, wallGeometry } from "./room";
 import { LAYERS, type Concept, type Design, type Layer, type PlacedFixture } from "./types";
@@ -116,6 +116,10 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
   const candidates = prefs.ambientType === "linear_profile" ? [] : fittingsOfType(prefs.ambientType).filter(
           (r) => (prefs.allowValue || r.tier !== "value") && (!r.onlyFor || r.onlyFor.includes(project.spaceType) || !!project.requirements.brief?.honoured?.includes("Panel lights")),
         );
+  if (project.spaceType === "bathroom" && candidates.some((r) => r.wetOk)) {
+    // wet areas: front-closed fittings only (Havelux, Sunflower, Stellar COB)
+    for (let k = candidates.length - 1; k >= 0; k--) if (!candidates[k]!.wetOk) candidates.splice(k, 1);
+  }
   // A cove is part of the ambient layer ("cove + a few downlights"): count about
   // half its light (indirect, trough losses) so fewer downlights are needed, but
   // keep the room at its minimum with the cove switched off.
@@ -349,7 +353,7 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
     brightness: prefs.brightness,
     cct: prefs.cct,
     // wet and outdoor spaces: every fitting is specified at the room's minimum IP rating
-    fixtures: assignCodes(drafts.map((d) => roundDraft(std.minIpRating && !d.ipRating ? { ...d, ipRating: std.minIpRating } : d, room))),
+    fixtures: assignCodes(drafts.map((d) => roundDraft(withCri(std.minIpRating && !d.ipRating ? { ...d, ipRating: std.minIpRating } : d, std.minCri, prefs.cri), room))),
     rationale,
     edited: false,
     method: "density",
@@ -388,7 +392,9 @@ function linearProfileLayout(project: Project, room: ResolvedRoom, prefs: Resolv
   const alongX = row ? row.runs === "left_to_right" : room.length >= room.width;
   const long = alongX ? room.length : room.width;
   const cross = alongX ? room.width : room.length;
-  const fullRun = Math.max(0.6, long - (suspended ? 1.2 : 1.0));
+  // hanging Linear 50×70 comes in 4 ft (1.22 m) modules: runs are whole modules
+  const MODULE = 1.219;
+  const fullRun = suspended ? Math.max(1, Math.floor((long - 1.2) / MODULE)) * MODULE : Math.max(0.6, long - 1.0);
   const densityOf = (ref: ReferenceFitting, n: number, run: number) => (n * ref.lumens * run) / areaSqFt / adj;
 
   let best: { ref: ReferenceFitting; n: number; run: number; dev: number } | undefined;
@@ -398,7 +404,10 @@ function linearProfileLayout(project: Project, room: ResolvedRoom, prefs: Resolv
     for (let n = minRuns; n <= maxRuns; n++) {
       let run = fullRun;
       // one or two dim runs would still be too bright: shorten them
-      if (densityOf(ref, n, run) > range.max * 1.1 && n === minRuns) run = Math.max(1.2, Math.min(fullRun, required / (ref.lumens * n)));
+      if (densityOf(ref, n, run) > range.max * 1.1 && n === minRuns) {
+        run = Math.max(1.2, Math.min(fullRun, required / (ref.lumens * n)));
+        if (suspended) run = Math.max(1, Math.round(run / MODULE)) * MODULE;
+      }
       const d = densityOf(ref, n, run);
       const inRange = d >= range.min * 0.95 && d <= range.max * 1.1;
       // in range first, then close to target, then fewer runs (cleaner ceiling)
@@ -422,7 +431,7 @@ function linearProfileLayout(project: Project, room: ResolvedRoom, prefs: Resolv
   return {
     drafts,
     rationale: suspended
-      ? `${n} hanging linear light${n === 1 ? "" : "s"}${what ? `, one over each ${what}` : ""}, ${run.toFixed(1)} m long, hung about ${drop} m below the ceiling (about 85 cm above the ${what ? `${what}s` : "work surface"}).${low ? " Even the brightest runs fall a little short of the standard here; add a run or uplight between rows if the room feels dim." : ""}`
+      ? `${n} hanging linear light${n === 1 ? "" : "s"}${what ? `, one over each ${what}` : ""}, ${Math.round(run / MODULE)} × 4 ft module${Math.round(run / MODULE) === 1 ? "" : "s"} each (${run.toFixed(1)} m), hung about ${drop} m below the ceiling (about 85 cm above the ${what ? `${what}s` : "work surface"}).${low ? " Even the brightest runs fall a little short of the standard here; add a run or uplight between rows if the room feels dim." : ""}`
       : `${n} run${n === 1 ? "" : "s"} of ${ref.label.toLowerCase()}, ${run.toFixed(1)} m each, along the length of the room for even, glare-free general light.`,
   };
 }
@@ -499,4 +508,15 @@ function avoidFan(drafts: { layer: string; x: number; y: number; x2?: number }[]
     moved = true;
   }
   return moved;
+}
+
+/**
+ * Neuhom fittings are CRI 85+ as standard with a 95+ option: use 95 where the
+ * room needs 90+ (kitchens, dining, bathrooms, shops), for accent light on art
+ * and walls, and for premium looks; 85 elsewhere. Sourced items keep the plan's value.
+ */
+function withCri<T extends { layer: string; cri: number; referenceId?: string }>(d: T, minCri: number, lookCri: number): T {
+  const ref = d.referenceId ? referenceById(d.referenceId) : undefined;
+  if (!ref?.catalogue) return d;
+  return { ...d, cri: minCri >= 90 || d.layer === "accent" || lookCri >= 95 ? 95 : 85 };
 }

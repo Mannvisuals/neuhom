@@ -9,7 +9,7 @@
  * 15–60° beams on order (36° standard).
  *
  * The engine designs with these products directly, so quantities come from
- * real Neuhom outputs. Beams: panels (incl. Stellar Softglow) 120°; all other
+ * real Neuhom outputs. Colour rendering: CRI 85+ standard, 95+ on order. Beams: panels (incl. Stellar Softglow) 120°; all other
  * fittings 36°; Axis, Pencil and tiltable series 15–60° on order. Types the catalogue does not cover yet (indoor wall
  * and bedside lights, chandeliers, decorative pendants) use generic sourced
  * items — see reference.ts.
@@ -38,7 +38,7 @@ const c = (f: Cat): ReferenceFitting => f;
 
 export const CATALOGUE_FITTINGS: ReferenceFitting[] = [
   // ── General light: anti-glare downlights (homes, corridors, "ceilings people look up at") ──
-  c({ id: "ce-hcl-6", type: "recessed_downlight", label: "Havelux COB 6 W", lumens: 660, watts: 6, beamAngle: 36, mounting: "recessed", defaultLayer: "ambient",
+  c({ id: "ce-hcl-6", type: "recessed_downlight", label: "Havelux COB 6 W", lumens: 660, watts: 6, beamAngle: 36, mounting: "recessed", defaultLayer: "ambient", wetOk: true,
     catalogue: { code: "CE-HCL-6", family: "Havelux COB downlight", page: 19, lumensSource: "catalogue", cutoutMm: "55", note: "Mirrored reflector: rose gold, champagne gold, white, matte white, chrome" } }),
   // Pencil Fix: deep-recess fixed downlight (source hidden = low glare); fine output steps for premium schemes
   c({ id: "ce-pnf-03", type: "recessed_downlight", label: "Pencil Fix 3 W", lumens: est(3), watts: 3, beamAngle: 36, mounting: "recessed", defaultLayer: "ambient",
@@ -54,6 +54,17 @@ export const CATALOGUE_FITTINGS: ReferenceFitting[] = [
     catalogue: { code: "CE-SLP-6", family: "Sleek LED panel (round)", page: 30, lumensSource: "catalogue", cutoutMm: "100" } }),
   c({ id: "ce-slp-12r", type: "recessed_downlight", label: "Sleek round 12 W", lumens: 1100, watts: 12, beamAngle: 120, mounting: "recessed",  defaultLayer: "ambient", tier: "value",
     catalogue: { code: "CE-SLP-12", family: "Sleek LED panel (round)", page: 30, lumensSource: "catalogue", cutoutMm: "127" } }),
+  // front-closed COB downlights: suitable for bathrooms (Neuhom)
+  c({ id: "ce-hcl-12", type: "recessed_downlight", label: "Havelux COB 12 W", lumens: 1320, watts: 12, beamAngle: 36, mounting: "recessed", defaultLayer: "ambient", wetOk: true,
+    catalogue: { code: "CE-HCL-12", family: "Havelux COB downlight", page: 19, lumensSource: "catalogue", cutoutMm: "70", note: "Front-closed: suitable for bathrooms" } }),
+  c({ id: "ce-hcl-18", type: "recessed_downlight", label: "Havelux COB 18 W", lumens: 1980, watts: 18, beamAngle: 36, mounting: "recessed", defaultLayer: "ambient", wetOk: true,
+    catalogue: { code: "CE-HCL-18", family: "Havelux COB downlight", page: 19, lumensSource: "catalogue", cutoutMm: "95", note: "Front-closed: suitable for bathrooms" } }),
+  c({ id: "ce-sun-08", type: "recessed_downlight", label: "Sunflower COB 7 W", lumens: est(7), watts: 7, beamAngle: 36, mounting: "recessed", defaultLayer: "ambient", wetOk: true,
+    catalogue: { code: "CE-SUN-08", family: "Sunflower COB downlight", page: 14, lumensSource: "estimated", cutoutMm: "65", heightMm: 50, note: "Front-closed: suitable for bathrooms" } }),
+  c({ id: "ce-sun-12", type: "recessed_downlight", label: "Sunflower COB 12 W", lumens: est(12), watts: 12, beamAngle: 36, mounting: "recessed", defaultLayer: "ambient", wetOk: true,
+    catalogue: { code: "CE-SUN-12", family: "Sunflower COB downlight", page: 14, lumensSource: "estimated", cutoutMm: "75", heightMm: 65, note: "Front-closed: suitable for bathrooms" } }),
+  c({ id: "ce-sun-18", type: "recessed_downlight", label: "Sunflower COB 18 W", lumens: est(18), watts: 18, beamAngle: 36, mounting: "recessed", defaultLayer: "ambient", wetOk: true,
+    catalogue: { code: "CE-SUN-18", family: "Sunflower COB downlight", page: 14, lumensSource: "estimated", cutoutMm: "90", heightMm: 75, note: "Front-closed: suitable for bathrooms" } }),
   c({ id: "ce-ssl-12", type: "recessed_downlight", label: "Stellar Softglow 12 W", lumens: 1320, watts: 12, beamAngle: 120, mounting: "recessed", defaultLayer: "ambient",
     catalogue: { code: "CE-SSL-12", family: "Stellar Softglow anti-glare downlight", page: 31, lumensSource: "catalogue", cutoutMm: "75" } }),
   c({ id: "ce-ssl-18", type: "recessed_downlight", label: "Stellar Softglow 18 W", lumens: 1980, watts: 18, beamAngle: 120, mounting: "recessed", defaultLayer: "ambient",
@@ -123,6 +134,6 @@ export const CATALOGUE_FITTINGS: ReferenceFitting[] = [
     catalogue: { code: "2835 24V 240", family: "2835 strip 24 V", page: 36, lumensSource: "estimated", ipRating: "IP20", note: "240 LED/m, 10 mm" } }),
 
   // ── Suspended linear (per metre, from the 4 ft / 8 ft modules; custom lengths on order) ──
-  c({ id: "ce-lin5070", type: "linear_profile", label: "Linear Light 50×70, suspended", lumens: Math.round(4400 / 1.219), watts: Math.round((40 / 1.219) * 10) / 10, beamAngle: 100, mounting: "suspended", linear: true, defaultLayer: "ambient",
-    catalogue: { code: "CE-LIN5070", family: "Linear Light 50×70 (suspended)", page: 8, lumensSource: "catalogue", note: "4 ft (40 W, 4,400 lm) and 8 ft (80 W, 8,800 lm) modules; custom lengths and outputs on order" } }),
+  c({ id: "ce-lin5070", type: "linear_profile", label: "Linear Light 50×70, suspended", lumens: Math.round(4400 / 1.219), watts: Math.round((48 / 1.219) * 10) / 10, beamAngle: 100, mounting: "suspended", linear: true, defaultLayer: "ambient",
+    catalogue: { code: "CE-LIN5070", family: "Linear Light 50×70 (suspended)", page: 8, lumensSource: "catalogue", note: "4 ft modules: 48 W, 4,400 lm each (8 ft = two modules)" } }),
 ];

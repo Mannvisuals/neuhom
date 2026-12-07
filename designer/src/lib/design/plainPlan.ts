@@ -130,11 +130,11 @@ export function fittingList(design: Design, p: Project): PlanLine[] {
     const cat = ref?.catalogue;
     const name = cat ? `Neuhom ${cat.family}` : hanging ? "Suspended linear light (hanging)" : NAME[f.type];
     const extras = [
-      cat ? cat.code : ref?.sourcing === "custom" ? "Neuhom custom build" : ref?.sourcing === "sourced" ? "Not in the Neuhom catalogue yet: sourced on request" : undefined,
+      cat ? cat.code : ref?.sourcing === "custom" ? "Neuhom custom build" : ref?.sourcing === "sourced" ? "Sourced on order" : undefined,
       cat?.cutoutMm ? `cut-out ${cat.cutoutMm} mm` : undefined,
       cat?.lumensSource === "estimated" ? `lumens estimated (${ref?.linear ? "100" : "120"} lm/W)` : undefined,
-      cat?.note?.includes("on order") ? cat.note : undefined,
-      f.ipRating && cat && !cat.ipRating ? `${f.ipRating} version: confirm on order` : undefined,
+      cat?.note?.includes("on order") || cat?.note?.includes("bathrooms") ? cat.note : undefined,
+      f.ipRating && cat && !cat.ipRating && !ref?.wetOk ? `${f.ipRating} version: confirm on order` : undefined,
     ].filter(Boolean);
     const line = map.get(key) ?? { key, layer: f.layer, type: f.type, name, where: whereFor(f, p), spec: extras.length ? `${extras.join(" · ")} · ${spec}` : spec, quantity: 0, unit: linear ? "m" : "pcs", codes: [] };
     line.quantity += linear ? fixtureLength(f) : 1;
