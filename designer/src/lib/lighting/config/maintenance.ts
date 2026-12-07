@@ -15,15 +15,17 @@ import type { Environment } from "../types";
  * many reference environments, so "normal" is the default for most spaces.
  */
 
+// Calibrated so overall MF ≈ 0.8 in clean homes and ≈ 0.7 in kitchens and
+// dusty Indian cities (Neuhom knowledge base §5.1, Indian practice).
 export const LUMINAIRE_MAINTENANCE: Record<Environment, number> = {
-  clean: 0.95,
-  normal: 0.9,
-  dirty: 0.85,
+  clean: 0.92,
+  normal: 0.88,
+  dirty: 0.82,
 };
 
 export const ROOM_SURFACE_MAINTENANCE: Record<Environment, number> = {
-  clean: 0.97,
-  normal: 0.94,
+  clean: 0.94,
+  normal: 0.92,
   dirty: 0.9,
 };
 

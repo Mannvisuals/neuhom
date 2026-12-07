@@ -13,6 +13,7 @@ import type { Project } from "@/lib/project/types";
 import { REFERENCE_FITTINGS } from "../reference";
 import { evaluateDesign, fixtureWatts } from "../evaluate";
 import { generateDesign } from "../generate";
+import { resolveProjectRoom } from "../room";
 
 const ft = (v: number) => v / 3.28084;
 function room(spaceType: SpaceType, L: number, W: number, H: number, space: Partial<Project["space"]> = {}, req: Partial<Project["requirements"]> = {}): Project {
@@ -60,10 +61,12 @@ describe("practical fitting counts", () => {
     }
   });
 
-  it("18 × 13 ft living room: ≤ 9 downlights and ≤ 9 W/m² overall", () => {
+  it("18 × 13 ft living room: ≤ 9 downlights; load flagged above 8 W/m²", () => {
     const r = ambientDownlights(room("living_room", 18, 13, 9.5));
     expect(r.count).toBeLessThanOrEqual(9);
-    expect(r.m.lpdWPerM2).toBeLessThanOrEqual(9);
+    // a full-perimeter cove at 10 W/m (knowledge base §5.5) is ~8 W/m² on its own in a room this size
+    expect(r.m.lpdWPerM2).toBeLessThanOrEqual(12);
+    if (r.m.lpdWPerM2 > 8) expect(r.m.warnings.some((w) => /W\/m²/.test(w.message))).toBe(true);
     expect(r.m.state).toBe("ok");
   });
 
@@ -103,5 +106,40 @@ describe("practical fitting counts", () => {
     const r = ambientDownlights(room("kitchen", 10, 8, 9.5));
     expect(r.m.density.effective).toBeGreaterThanOrEqual(30 * 0.95);
     expect(r.m.density.effective).toBeLessThanOrEqual(40 * 1.1);
+  });
+});
+
+describe("glare rules from the knowledge base", () => {
+  it("keeps downlights out of the ceiling fan's sweep", () => {
+    for (const s of ["living_room", "bedroom", "dining_room"] as const) {
+      const p = room(s, 14, 12, 10);
+      const d = generateDesign(p);
+      const r = resolveProjectRoom(p);
+      for (const f of d.fixtures.filter((x) => (x.layer === "ambient" || x.layer === "accent") && x.x2 === undefined)) {
+        expect(Math.hypot(f.x - r.length / 2, f.y - r.width / 2)).toBeGreaterThanOrEqual(0.89);
+      }
+    }
+  });
+
+  it("keeps downlights off the sofa line in a living room", () => {
+    const p = room("living_room", 16, 12, 10, { featureWall: "top" });
+    const d = generateDesign(p);
+    const W = resolveProjectRoom(p).width;
+    // sofa is opposite the TV wall (bottom): nothing within 1.3 m of it
+    for (const f of d.fixtures.filter((x) => x.layer === "ambient" && x.x2 === undefined)) expect(W - f.y).toBeGreaterThan(1.3);
+  });
+
+  it("lights the mirror from both sides", () => {
+    const p = room("bathroom", 8, 6, 9);
+    const mirror = generateDesign(p).fixtures.filter((f) => f.type === "wall_light");
+    expect(mirror.length).toBe(2);
+  });
+
+  it("drops a centre chandelier only when a fan is confirmed and it wasn't asked for", () => {
+    const p = room("living_room", 16, 12, 10, { ceilingFan: true });
+    p.requirements = { ...p.requirements, brief: { source: "ai", headline: "x", concept: "premium_architectural", cct: "3000", brightness: "balanced", ambient: "downlights", accent: "spots", accentTarget: "tv", cove: "yes", decorative: "chandelier", extras: [], ceiling: "false_ceiling", rationale: [] } };
+    expect(generateDesign(p).fixtures.some((f) => f.type === "chandelier")).toBe(false);
+    p.requirements.brief = { ...p.requirements.brief!, honoured: ["A chandelier"] };
+    expect(generateDesign(p).fixtures.some((f) => f.type === "chandelier")).toBe(true);
   });
 });

@@ -198,7 +198,7 @@ export function designFromRender(p: Project, current: Design, reading: RenderRea
     ...current,
     id: newId("d"),
     createdAt: Date.now(),
-    fixtures: assignCodes(drafts),
+    fixtures: assignCodes(drafts.map((d) => (DEFAULT_CONFIG.standards[p.spaceType].minIpRating && !d.ipRating ? { ...d, ipRating: DEFAULT_CONFIG.standards[p.spaceType].minIpRating } : d))),
     rationale: [
       "Layout matched to the picture: lights are where the visual shows them.",
       "Light output of each fitting is set by the Neuhom standard, so the room still gets the right amount of light.",

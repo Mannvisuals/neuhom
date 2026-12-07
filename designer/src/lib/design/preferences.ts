@@ -166,7 +166,8 @@ export function resolvePreferences(p: Project, concept: Concept): ResolvedPrefer
 
   return {
     concept,
-    cct: clampCct(cct, space),
+    // the client's own choice of light colour wins over the room's usual range
+    cct: concept === "tailored" && req.brief?.honoured?.some((h) => h.startsWith("Light colour")) ? cct : clampCct(cct, space),
     cri,
     brightness,
     ambientType,

@@ -108,7 +108,10 @@ describe("maintenance factor (CIE 97 structure)", () => {
     const mf = maintenanceFactor({ environment: "clean", dailyHours: 6 }, DEFAULT_CONFIG);
     expect(mf.operatingHours).toBe(10_950);
     expect(mf.llmf).toBeCloseTo(0.956, 3);
-    expect(mf.value).toBeCloseTo(0.9562 * 1 * 0.95 * 0.97, 3);
+    expect(mf.value).toBeCloseTo(0.9562 * 1 * 0.92 * 0.94, 3);
+    // ≈ 0.8 in a clean home, ≈ 0.7 in a kitchen or dusty city (knowledge base §5.1)
+    expect(mf.value).toBeGreaterThan(0.78);
+    expect(maintenanceFactor({ environment: "dirty", dailyHours: 6 }, DEFAULT_CONFIG).value).toBeLessThan(0.72);
   });
 
   it("is lower in dirtier environments and with longer use", () => {

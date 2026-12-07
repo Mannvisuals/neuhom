@@ -197,6 +197,13 @@ export function evaluateDesign(project: Project, design: Design): DesignMetrics 
   log.add({ id: "energy.hours", label: "Daily use", value: `${std.dailyHours} h`, source: "neuhom_default", note: "Accent and decorative layers assumed on for 60% of that time." });
   log.add({ id: "energy.tariff", label: "Electricity tariff", value: `₹${cfg.energy.tariffPerKWh}/kWh`, source: "neuhom_default", note: "Placeholder — tariffs vary by state." });
 
+  if (energy.lpdWPerM2 > 8) {
+    warnings.push({
+      severity: "info",
+      message: `Installed load is about ${Math.round(energy.lpdWPerM2 * 10) / 10} W/m² — homes usually land around 3–6 W/m². Consider fewer decorative or accent lights, a lower-output cove, or dimming.`,
+    });
+  }
+
   return {
     room,
     ambient: { achievedLux, targetLux, min: std.ambient.min, max: std.ambient.max, state, fromCoveLux },

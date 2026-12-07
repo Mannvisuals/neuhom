@@ -247,6 +247,9 @@ export function applyReadingAutomatically(p: Project, r: RoomReading, brief: Des
   let next = suggestions.reduce((acc, s) => s.apply(acc), p);
   const applied = suggestions.map((s) => s.key);
 
+  // a ceiling fan keeps downlights out of the blade sweep
+  if (r.layout.ceilingFan === "yes" || r.layout.ceilingFan === "no") next = { ...next, space: { ...next.space, ceilingFan: r.layout.ceilingFan === "yes" } };
+
   // which plan wall the photo looks at, so the visual and the plan line up
   const faces = r.layout.frame === "photo" ? "top" : r.layout.frame === "floor_plan" && r.layout.photo1Faces !== "unsure" ? r.layout.photo1Faces : undefined;
   if (faces && next.space.photoFacing !== faces) next = { ...next, space: { ...next.space, photoFacing: faces } };

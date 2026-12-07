@@ -83,14 +83,17 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
 
   // ── Cove (indirect ambient) ──────────────────────────────────────────
   let coveLux = 0;
+  let coveLumens = 0;
   if (prefs.cove && room.length > 1.6 && room.width > 1.6) {
     const inset = 0.25;
     const coveLength = 2 * (room.length - 2 * inset) + 2 * (room.width - 2 * inset);
     const req = calculateCove({ room: roomInput, coveLength });
-    const options = fittingsOfType("cove");
+    // a cove needs at least 10 W/m to read as a glow rather than a dotted line
+    const options = fittingsOfType("cove").filter((o) => o.watts >= 10);
     const strip = options.find((o) => o.lumens >= req.requiredLumensPerMetre) ?? options[options.length - 1]!;
     const chk = calculateCove({ room: roomInput, coveLength, stripLumensPerMetre: strip.lumens });
     coveLux = chk.achievedLux ?? 0;
+    coveLumens = strip.lumens * coveLength;
     const L = room.length - inset;
     const W = room.width - inset;
     for (const seg of [
@@ -111,6 +114,13 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
     Math.min(std.ambient.max, Math.max(std.ambient.min, std.ambient.target * DEFAULT_CONFIG.brightnessMultiplier[prefs.brightness])),
   );
   const candidates = prefs.ambientType === "linear_profile" ? [] : fittingsOfType(prefs.ambientType);
+  // A cove is part of the ambient layer ("cove + a few downlights"): count about
+  // half its light (indirect, trough losses) so fewer downlights are needed, but
+  // keep the room at its minimum with the cove switched off.
+  const std0 = LUMEN_DENSITY[project.spaceType];
+  const coveDensity = coveLumens > 0 ? (coveLumens * 0.5) / (room.area * SQFT_PER_M2) : 0;
+  const baseTarget = Math.min(std0.max, Math.max(std0.min, std0.target * DEFAULT_CONFIG.brightnessMultiplier[prefs.brightness]));
+  const ceilingTarget = coveDensity > 0 ? Math.round(Math.max(std0.min, baseTarget - coveDensity) * 10) / 10 : undefined;
   if (prefs.ambientType === "linear_profile") {
     const lp = linearProfileLayout(project, room, prefs);
     drafts.push(...lp.drafts);
@@ -118,7 +128,7 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
   }
   let best: { ref: ReferenceFitting; result: DensityResult; score: number } | undefined;
   for (const ref of candidates) {
-    const result = calculateDensityAmbient({ room: roomInput, fixture: toSpec(ref), brightness: prefs.brightness });
+    const result = calculateDensityAmbient({ room: roomInput, fixture: toSpec(ref), brightness: prefs.brightness, targetDensity: ceilingTarget });
     const score =
       (result.state === "ok" ? 0 : 1000) +
       (result.layout?.tooDense ? 500 : 0) +
@@ -227,8 +237,10 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
       const mf = maintenanceFactor({ environment: room.environment, dailyHours: std.dailyHours }, DEFAULT_CONFIG).value;
       const req = calculateAccent({ spaceType: "bathroom", ambientLux: 300, ratio: 1, distance: 0.6, incidenceAngleDeg: 0, beamAngle: 110, maintenanceFactor: mf });
       const ref = opts.find((o) => o.lumens >= req.requiredLumens) ?? opts[opts.length - 1]!;
-      drafts.push(fromReference(ref, "task", prefs, pointOnWall(w, room, g.length / 2, 0.05), { ipRating: wallIp ?? "IP44" }));
-      rationale.push(`A mirror light at face height on the ${wallName(w)} for shadow-free grooming.`);
+      // light the face from both sides of the mirror, not from above (no shadows under eyes and nose)
+      const half = Math.min(0.45, g.length / 2 - 0.15);
+      for (const off of [-half, half]) drafts.push(fromReference(ref, "task", prefs, pointOnWall(w, room, g.length / 2 + off, 0.05), { ipRating: wallIp ?? "IP44" }));
+      rationale.push(`Two lights either side of the mirror on the ${wallName(w)}, at face height, so the face is lit evenly without shadows.`);
     }
   }
 
@@ -243,6 +255,18 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
 
   // ── Bedrooms: no downlight over the pillows ─────────────────────────
   if (project.spaceType === "bedroom") keepOffBed(drafts, zoneWall("bed") ?? fw, room);
+  // ── Living rooms: no downlight above the sofa line / TV viewing seat ─
+  if (project.spaceType === "living_room") {
+    const OPP = { top: "bottom", bottom: "top", left: "right", right: "left" } as const;
+    const sofaWall = zoneWall("sofa") ?? OPP[zoneWall("tv") ?? fw];
+    const before = drafts.filter((d) => d.layer === "ambient" && d.x2 === undefined).map((d) => `${d.x},${d.y}`).join();
+    clearOfRow(drafts, sofaWall, room, Math.min(1.4, (sofaWall === "top" || sofaWall === "bottom" ? room.width : room.length) / 2));
+    if (before !== drafts.filter((d) => d.layer === "ambient" && d.x2 === undefined).map((d) => `${d.x},${d.y}`).join())
+      rationale.push(`Downlights kept clear of the sofa on the ${wallName(sofaWall)}, so nobody sitting there looks straight into one.`);
+  }
+  // ── Ceiling fan: keep downlights out of the blade sweep (strobing) ───
+  const fan = project.space.ceilingFan ?? ["living_room", "bedroom", "dining_room"].includes(project.spaceType);
+  if (fan && avoidFan(drafts, room, 0.9)) rationale.push("Downlights kept out of the ceiling fan's sweep, so the blades don't flicker the light.");
 
   // ── Accent: wall washing the feature wall ────────────────────────────
   const target = prefs.accentTarget;
@@ -285,7 +309,12 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
   }
 
   // ── Decorative ───────────────────────────────────────────────────────
-  if (prefs.decorative) {
+  const askedDecor = !!project.requirements.brief?.honoured?.some((h) => /chandelier|pendant/i.test(h));
+  const fanConfirmed = project.space.ceilingFan === true;
+  if (prefs.decorative && fanConfirmed && !askedDecor && project.spaceType !== "dining_room") {
+    rationale.push(`No ${fixtureLabel(prefs.decorativeType).toLowerCase()} at the centre: that's where the ceiling fan goes.`);
+  } else if (prefs.decorative) {
+    if (fanConfirmed && project.spaceType !== "dining_room") rationale.push(`The ${fixtureLabel(prefs.decorativeType).toLowerCase()} you asked for sits at the centre, so the ceiling fan needs another spot.`);
     const ref = fittingsOfType(prefs.decorativeType)[prefs.decorativeType === "pendant" ? 1 : 0]!;
     const drop = Math.max(0.4, Math.min(0.9, room.ceilingHeight - 2.3));
     drafts.push(fromReference(ref, "decorative", prefs, { x: room.length / 2, y: room.width / 2 }, { suspensionLength: round(drop, 2) }));
@@ -302,7 +331,8 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
     createdAt: Date.now(),
     brightness: prefs.brightness,
     cct: prefs.cct,
-    fixtures: assignCodes(drafts.map((d) => roundDraft(d, room))),
+    // wet and outdoor spaces: every fitting is specified at the room's minimum IP rating
+    fixtures: assignCodes(drafts.map((d) => roundDraft(std.minIpRating && !d.ipRating ? { ...d, ipRating: std.minIpRating } : d, room))),
     rationale,
     edited: false,
     method: "density",
@@ -430,4 +460,26 @@ function keepOffBed(drafts: { layer: string; x: number; y: number; x2?: number }
       pt.y = along;
     }
   });
+}
+
+/**
+ * Push downlights and spots out of a ceiling fan's blade sweep (fan at the
+ * room centre). Lights under moving blades strobe. Returns true if any moved.
+ */
+function avoidFan(drafts: { layer: string; x: number; y: number; x2?: number }[], room: { length: number; width: number }, radius: number): boolean {
+  const cx = room.length / 2;
+  const cy = room.width / 2;
+  let moved = false;
+  for (const d of drafts) {
+    if (d.x2 !== undefined || (d.layer !== "ambient" && d.layer !== "accent")) continue;
+    const dx = d.x - cx;
+    const dy = d.y - cy;
+    const r = Math.hypot(dx, dy);
+    if (r >= radius) continue;
+    const [ux, uy] = r < 0.01 ? (room.length >= room.width ? [1, 0] : [0, 1]) : [dx / r, dy / r];
+    d.x = Math.round((cx + ux * radius) * 1000) / 1000;
+    d.y = Math.round((cy + uy * radius) * 1000) / 1000;
+    moved = true;
+  }
+  return moved;
 }

@@ -33,7 +33,8 @@ export const LUMEN_DENSITY: Record<SpaceType, DensityRange> = {
   kitchen: { min: 30, target: 35, max: 40 },
   // mirror light covers grooming separately
   bathroom: { min: 40, target: 50, max: 70 },
-  balcony: { min: 5, target: 8, max: 12 },
+  // about 10–30 lux: the draft National Lighting Code asks 10 lux on balconies
+  balcony: { min: 3, target: 6, max: 15 },
   // small / home office general light; desk lamps for long screen work
   office: { min: 40, target: 50, max: 60 },
   retail: { min: 50, target: 70, max: 90 },

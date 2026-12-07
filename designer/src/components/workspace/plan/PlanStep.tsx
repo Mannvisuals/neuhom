@@ -26,6 +26,7 @@ import { useWorkspace } from "@/lib/project/store";
 import { useAssetUrl } from "@/lib/project/useAssetUrl";
 import { NightPreview } from "./NightPreview";
 import { RelitView } from "./RelitView";
+import { checkPlan, type PlanCheck } from "@/lib/design/checklist";
 import { photoWalls } from "@/lib/visual/scene";
 import type { Wall } from "@/lib/project/types";
 
@@ -36,6 +37,34 @@ const PHOTO_POS: { value: PhotoPos; label: string }[] = [
   { value: "right_wall", label: "On the right" },
   { value: "near_wall", label: "Behind the camera" },
 ];
+
+function DesignChecks({ checks }: { checks: PlanCheck[] }) {
+  const passed = checks.filter((c) => c.status === "pass").length;
+  const tone = { pass: "text-ok", warn: "text-warn", fail: "text-danger" } as const;
+  const mark = { pass: "✓", warn: "!", fail: "✕" } as const;
+  return (
+    <section className="rounded-lg border border-line bg-surface px-5 py-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-[15px] font-semibold">Design checks</h2>
+        <span className="text-[12.5px] text-muted">
+          {passed} of {checks.length} passed · from the Neuhom lighting knowledge base
+        </span>
+      </div>
+      <ul className="mt-3 grid gap-x-6 gap-y-2 md:grid-cols-2">
+        {checks.map((c) => (
+          <li key={c.id} className="flex gap-2.5 text-[13px] leading-snug">
+            <span className={cn("mt-px w-3 shrink-0 text-center font-semibold", tone[c.status])} aria-label={c.status}>
+              {mark[c.status]}
+            </span>
+            <span>
+              <span className="font-medium">{c.label}.</span> <span className="text-muted">{c.note}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 function PhotoWallPicker({ label, current, onPick }: { label: string; current: PhotoPos; onPick: (p: PhotoPos) => void }) {
   return (
@@ -403,6 +432,9 @@ export function PlanStep() {
               Fittings are typical LED specifications used to size your plan; a Neuhom expert can match them to specific products.
             </p>
           </section>
+
+          {/* ── Design checks (knowledge base §11) ── */}
+          <DesignChecks checks={checkPlan(p, design, metrics)} />
 
           {/* ── Technical details (collapsed) ── */}
           <section className="rounded-lg border border-line bg-surface">

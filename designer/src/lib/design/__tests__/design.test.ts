@@ -77,8 +77,8 @@ describe("design generation", () => {
     const minimal = generateDesign(p, "minimal_functional");
     const bright = generateDesign(p, "bright_contemporary");
     expect(cosy.cct).toBe(2700);
-    // "bright" asks for 4000 K but is capped at the living-room range maximum (3500 K)
-    expect(bright.cct).toBe(3500);
+    // "bright" asks for 4000 K but living rooms stay ≤ 3000 K unless the client asks (knowledge base §11)
+    expect(bright.cct).toBe(3000);
     expect(generateDesign(project("kitchen"), "bright_contemporary").cct).toBe(4000);
     expect(minimal.fixtures.some((f) => f.layer === "accent" || f.type === "cove")).toBe(false);
     expect(cosy.fixtures.some((f) => f.type === "cove")).toBe(true);

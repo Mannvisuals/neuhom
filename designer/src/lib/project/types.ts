@@ -98,6 +98,8 @@ export interface SpaceDetails {
   counterWalls?: Wall[];
   /** furniture and fixtures that lights should relate to */
   zones?: Zone[];
+  /** a ceiling fan at the centre of the room (common in Indian homes); undefined = assume yes in living rooms, bedrooms and dining rooms */
+  ceilingFan?: boolean;
   /** rows of desks, tables, shelving or counters, for lights that follow them (e.g. hanging linears over desk rows) */
   rows?: FurnitureRow[];
   /** fields last filled in from the AI reading, for "from your photo" badges */

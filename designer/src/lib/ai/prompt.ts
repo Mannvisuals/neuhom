@@ -20,6 +20,7 @@ Rules:
   · If you cannot tell, set frame "unknown" and leave lists empty / use "unsure".
   · photo1Faces: the wall the camera is facing in room photo 1, in the same frame — always "top" with frame "photo"; with a floor plan, work out which wall of the drawing photo 1 looks at (use windows, doors and furniture to match); "unsure" if there is no room photo or you cannot tell.
   · windows: every wall with a window. entrance: the door's wall.
+  · ceilingFan: "yes" if a ceiling fan or a fan hook/point is visible, "no" if the ceiling is clearly visible without one, else "unsure".
   · mainWall: the wall that matters most for this room (TV/feature wall in a living room, bed wall in a bedroom, the main counter wall in a kitchen, the mirror wall in a bathroom), with a few words on what it is.
   · counterWalls (kitchens only): every wall a counter runs along — an L-shaped counter is two walls.
   · rows: repeated runs of desks, tables, shelving aisles, counters or seating, with how many rows there are and which way they run — "left_to_right" (parallel to the top wall) or "top_to_bottom" (running away from the camera with frame "photo"). An open office with four long desk rows running away from the camera is { kind: "desks", runs: "top_to_bottom", count: 4 }. Leave empty if there are none.

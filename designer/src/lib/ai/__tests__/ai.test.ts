@@ -27,6 +27,7 @@ const reading = (over: Partial<RoomReading> = {}): RoomReading =>
     layout: {
       frame: "photo",
       photo1Faces: "top",
+      ceilingFan: "unsure",
       windows: ["left"],
       entrance: "bottom",
       mainWall: { wall: "top", what: "back counter with the chimney point" },
@@ -93,7 +94,7 @@ describe("layout suggestions", () => {
   });
 
   it("skips layout when the AI couldn't tell orientation", () => {
-    const r = reading({ layout: { frame: "unknown", photo1Faces: "unsure", windows: [], entrance: "unsure", mainWall: { wall: "unsure", what: "" }, counterWalls: [], rows: [], zones: [] } });
+    const r = reading({ layout: { frame: "unknown", photo1Faces: "unsure", ceilingFan: "unsure", windows: [], entrance: "unsure", mainWall: { wall: "unsure", what: "" }, counterWalls: [], rows: [], zones: [] } });
     expect(buildSuggestions(r, project()).some((x) => ["windows", "featureWall", "counterWalls", "zones"].includes(x.key))).toBe(false);
   });
 

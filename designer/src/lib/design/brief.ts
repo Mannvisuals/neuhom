@@ -80,6 +80,7 @@ export function explicitAsks(text: string): { set: Partial<DesignBriefBody>; ask
   if (/2700\s*k?|extra warm/.test(t)) set.cct = "2700";
   else if (/3000\s*k?|warm white/.test(t)) set.cct = "3000";
   else if (/4000\s*k?|neutral white|cool white|daylight white/.test(t)) set.cct = "4000";
+  if (set.cct) asked.push(`Light colour ${set.cct} K`);
   return { set, asked };
 }
 
