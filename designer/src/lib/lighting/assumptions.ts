@@ -14,7 +14,9 @@ export type AssumptionSource =
   /** value estimated from a photograph — not a measurement */
   | "photo_estimate"
   /** value typed by the user as approximate */
-  | "user_estimate";
+  | "user_estimate"
+  /** from the manufacturer's catalogue or datasheet */
+  | "product_data";
 
 export interface Assumption {
   id: string;

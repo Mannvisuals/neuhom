@@ -139,6 +139,20 @@ export function calculateDensityAmbient(input: DensityInput, config: EngineConfi
     }
     layout = best;
   }
+  // Still too bright because the spacing rule forces a minimum grid (e.g. 2 × 2
+  // in a small room even with the smallest fitting): allow somewhat wider
+  // spacing rather than over-light the room.
+  if (densityState(densityOf(layout.count), range) === "high") {
+    const wider = sMax * 1.4;
+    for (let n = layout.count - 1; n >= 1; n--) {
+      const g = fitGrid(room.length, room.width, n, wider, config);
+      if (g.count < layout.count && densityState(densityOf(g.count), range) === "ok") {
+        layout = g;
+        log.add({ id: "spacing.widened", label: "Fitting spacing", value: "× 1.4", source: "neuhom_default", note: "Spacing widened so the smallest fitting doesn't over-light this room." });
+        break;
+      }
+    }
+  }
   const achievedDensity = (layout.count * fixture.lumens) / areaSqFt;
   const effectiveDensity = achievedDensity / adj.total;
 

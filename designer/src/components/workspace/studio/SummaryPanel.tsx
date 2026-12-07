@@ -13,6 +13,7 @@ const SOURCE: Record<string, string> = {
   generic_model: "Generic model",
   photo_estimate: "From photo",
   user_estimate: "Your estimate",
+  product_data: "Neuhom catalogue",
 };
 
 export function SummaryPanel({

@@ -6,6 +6,7 @@
  * prices come with the product catalogue). All facts come from the design
  * and the engine; this module only words them.
  */
+import { referenceById } from "./reference";
 import { fixtureLabel, spaceLabel } from "@/lib/project/options";
 import type { FixtureType, Project } from "@/lib/project/types";
 import type { DesignMetrics } from "./evaluate";
@@ -125,7 +126,17 @@ export function fittingList(design: Design, p: Project): PlanLine[] {
       ? `${f.watts} W per metre · ${f.lumens} lm/m · ${colour} (${f.cct} K)`
       : `${f.watts} W · ${f.lumens} lm · ${f.beamAngle}° beam · ${colour} (${f.cct} K) · CRI ${f.cri}+${f.ipRating ? ` · ${f.ipRating}` : ""}`;
     const hanging = f.type === "linear_profile" && f.mounting === "suspended";
-    const line = map.get(key) ?? { key, layer: f.layer, type: f.type, name: hanging ? "Suspended linear light (hanging)" : NAME[f.type], where: whereFor(f, p), spec, quantity: 0, unit: linear ? "m" : "pcs", codes: [] };
+    const ref = f.referenceId ? referenceById(f.referenceId) : undefined;
+    const cat = ref?.catalogue;
+    const name = cat ? `Neuhom ${cat.family}` : hanging ? "Suspended linear light (hanging)" : NAME[f.type];
+    const extras = [
+      cat ? cat.code : ref?.sourcing === "custom" ? "Neuhom custom build" : ref?.sourcing === "sourced" ? "Not in the Neuhom catalogue yet: sourced on request" : undefined,
+      cat?.cutoutMm ? `cut-out ${cat.cutoutMm} mm` : undefined,
+      cat?.lumensSource === "estimated" ? `lumens estimated (${ref?.linear ? "100" : "120"} lm/W)` : undefined,
+      cat?.note?.includes("on order") ? cat.note : undefined,
+      f.ipRating && cat && !cat.ipRating ? `${f.ipRating} version: confirm on order` : undefined,
+    ].filter(Boolean);
+    const line = map.get(key) ?? { key, layer: f.layer, type: f.type, name, where: whereFor(f, p), spec: extras.length ? `${extras.join(" · ")} · ${spec}` : spec, quantity: 0, unit: linear ? "m" : "pcs", codes: [] };
     line.quantity += linear ? fixtureLength(f) : 1;
     line.codes.push(f.code);
     map.set(key, line);

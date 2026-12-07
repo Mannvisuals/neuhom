@@ -109,7 +109,7 @@ export function designFromRender(p: Project, current: Design, reading: RenderRea
     cct,
     cri,
     mounting: ref.mounting,
-    specSource: "generic_reference",
+    specSource: ref.catalogue ? "product_datasheet" : "generic_reference",
     referenceId: ref.id,
     ipRating: ref.ipRating,
     ...pos,

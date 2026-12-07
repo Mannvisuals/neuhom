@@ -6,6 +6,7 @@ import { fixtureLength } from "@/lib/design/types";
 import { LAYERS, type Layer, type PlacedFixture } from "@/lib/design/types";
 import { formatLength } from "@/lib/design/room";
 import { fixtureLabel } from "@/lib/project/options";
+import { referenceById } from "@/lib/design/reference";
 import type { Unit } from "@/lib/project/types";
 import { FixtureGlyph } from "./FixtureSymbol";
 import { groupFixtures } from "./fixtureOps";
@@ -106,6 +107,7 @@ export function Schedule({
                         <span className="min-w-0">
                           <span className="block truncate text-[12.5px] font-medium">{g.items[0]?.mounting === "suspended" && g.type === "linear_profile" ? "Hanging linear" : fixtureLabel(g.type)}</span>
                           <span className="block truncate text-[11.5px] text-muted tabular">
+                            {(first.referenceId && referenceById(first.referenceId)?.catalogue?.code) ? `${referenceById(first.referenceId!)!.catalogue!.code} · ` : ""}
                             {first.lumens} lm{g.linear ? "/m" : ""} · {first.watts} W{g.linear ? "/m" : ""}
                             {!g.linear && ` · ${first.beamAngle}°`} · {first.cct} K
                           </span>

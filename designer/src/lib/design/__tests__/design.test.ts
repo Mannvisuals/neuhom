@@ -1,3 +1,4 @@
+import { referenceById } from "../reference";
 import { describe, expect, it } from "vitest";
 import type { SpaceType } from "@/lib/lighting";
 import { defaultRequirements, defaultSpace, SPACE_TYPES } from "@/lib/project/options";
@@ -47,7 +48,9 @@ describe("design generation", () => {
       expect(f.x).toBeLessThanOrEqual(m.room.length);
       expect(f.y).toBeGreaterThanOrEqual(0);
       expect(f.y).toBeLessThanOrEqual(m.room.width);
-      expect(f.specSource).toBe("generic_reference");
+      // Neuhom catalogue products where the catalogue has one; generic only for sourced/custom items
+      const ref = referenceById(f.referenceId!);
+      expect(f.specSource).toBe(ref?.catalogue ? "product_datasheet" : "generic_reference");
     }
     expect(new Set(d.fixtures.map((f) => f.code)).size).toBe(d.fixtures.length);
   });

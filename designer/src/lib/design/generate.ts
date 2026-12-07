@@ -44,7 +44,7 @@ function fromReference(ref: ReferenceFitting, layer: Layer, prefs: ResolvedPrefe
     cct: prefs.cct,
     cri: prefs.cri,
     mounting: ref.mounting,
-    specSource: "generic_reference",
+    specSource: ref.catalogue ? "product_datasheet" : "generic_reference",
     referenceId: ref.id,
     ipRating: ref.ipRating,
     ...pos,

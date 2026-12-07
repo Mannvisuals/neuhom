@@ -191,6 +191,9 @@ export function evaluateDesign(project: Project, design: Design): DesignMetrics 
   });
   log.add({ id: "calc.uf", label: "Utilisation factors", value: "generic model", source: "generic_model", note: "Generic light-distribution families; replaced by photometric data when real products are chosen." });
   log.add({ id: "calc.mf", label: "Maintenance factor", value: mf, source: "generic_model", note: `5-year LED depreciation and dust for a ${room.environment} environment.` });
+  if (design.fixtures.some((f) => f.specSource === "product_datasheet")) {
+    log.add({ id: "fixtures.catalogue", label: "Fixture specifications", value: "Neuhom catalogue 2026–27", source: "product_data", note: "Wattage and lumens from the catalogue; where it prints no lumens, estimated at 120 lm/W (catalogue range 120–140)." });
+  }
   if (design.fixtures.some((f) => f.specSource === "generic_reference")) {
     log.add({ id: "fixtures.generic", label: "Fixture specifications", value: "generic reference fittings", source: "neuhom_default", note: "Typical LED outputs, not specific products." });
   }
