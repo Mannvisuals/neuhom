@@ -180,3 +180,17 @@ describe("2×2 panels are for offices only", () => {
     }
   });
 });
+
+describe("office recommendations by need", () => {
+  it("open plan → hanging linears; cabin / meeting → downlights; budget → panels", () => {
+    const look = (vibe: string) => {
+      const p = project({ spaceType: "office" });
+      p.requirements = { ...defaultRequirements("office"), vibe };
+      return ruleBrief(p).ambient;
+    };
+    expect(look("open plan workstations")).toBe("suspended_linears");
+    expect(look("director's cabin, premium feel")).toBe("downlights");
+    expect(look("meeting room")).toBe("downlights");
+    expect(look("keep it affordable")).toBe("panels");
+  });
+});

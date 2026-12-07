@@ -113,7 +113,9 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
   const targetLux = Math.round(
     Math.min(std.ambient.max, Math.max(std.ambient.min, std.ambient.target * DEFAULT_CONFIG.brightnessMultiplier[prefs.brightness])),
   );
-  const candidates = prefs.ambientType === "linear_profile" ? [] : fittingsOfType(prefs.ambientType).filter((r) => (prefs.allowValue || r.tier !== "value") && (!r.onlyFor || r.onlyFor.includes(project.spaceType)));
+  const candidates = prefs.ambientType === "linear_profile" ? [] : fittingsOfType(prefs.ambientType).filter(
+          (r) => (prefs.allowValue || r.tier !== "value") && (!r.onlyFor || r.onlyFor.includes(project.spaceType) || !!project.requirements.brief?.honoured?.includes("Panel lights")),
+        );
   // A cove is part of the ambient layer ("cove + a few downlights"): count about
   // half its light (indirect, trough losses) so fewer downlights are needed, but
   // keep the room at its minimum with the cove switched off.

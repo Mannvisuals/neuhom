@@ -137,7 +137,13 @@ export function ruleBrief(p: Project): DesignBrief {
   const cct: DesignBriefBody["cct"] = bright && !warm ? (commercial || space === "kitchen" ? "4000" : "3500") : warm ? "2700" : "3000";
   const brightness: DesignBriefBody["brightness"] = bright ? "bright" : softWords || (warm && !premium) ? "soft" : "balanced";
   const affordable = has(text, "affordable", "budget", "economical", "low cost", "cheap", "value for money");
-  const ambient: DesignBriefBody["ambient"] = space === "office" ? (affordable ? "panels" : "suspended_linears") : has(text, "showroom", "linear", "profile") || space === "retail" ? "linear_profiles" : "downlights";
+  // offices by need: cabins / meeting / reception / premium → downlights; open plan → hanging linears; budget → panels
+  const officeAmbient: DesignBriefBody["ambient"] = affordable
+    ? "panels"
+    : has(text, "cabin", "meeting", "conference", "reception", "lobby", "corridor", "director", "md room", "premium", "luxur")
+      ? "downlights"
+      : "suspended_linears";
+  const ambient: DesignBriefBody["ambient"] = space === "office" ? officeAmbient : has(text, "showroom", "linear", "profile") || space === "retail" ? "linear_profiles" : "downlights";
   const accent: DesignBriefBody["accent"] = minimal && !premium ? "none" : space === "retail" || has(text, "showroom", "track") ? "track" : warm || premium || dramatic ? "spots" : "none";
 
   return honourAsks({
