@@ -39,7 +39,8 @@ describe("design checks (knowledge base §11)", () => {
   it("flags mixed light colours", () => {
     const p = proj("living_room");
     const { d } = run(p);
-    const mixed = { ...d, fixtures: d.fixtures.map((f, i) => (i === 0 ? { ...f, cct: 6500 } : f)) };
+    const i0 = d.fixtures.findIndex((f) => f.layer === "ambient" && f.type !== "cove");
+    const mixed = { ...d, fixtures: d.fixtures.map((f, i) => (i === i0 ? { ...f, cct: 6500 } : f)) };
     expect(checkPlan(p, mixed, evaluateDesign(p, mixed)).find((x) => x.id === "cct")!.status).toBe("warn");
   });
 });

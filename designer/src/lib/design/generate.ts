@@ -134,7 +134,7 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
       (result.layout?.tooDense ? 500 : 0) +
       result.quantity * 3 +
       // one big light in the middle of a room is glary and flat; two smaller ones read better
-      (result.quantity === 1 && result.areaSqFt > 80 ? 8 : 0) +
+      (result.quantity === 1 && result.areaSqFt > 80 ? 25 : 0) +
       (Math.abs(result.effectiveDensity - result.targetDensity) / result.targetDensity) * 20;
     if (!best || score < best.score) best = { ref, result, score };
   }
@@ -323,6 +323,14 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
 
   if (!prefs.cove && project.space.ceilingType === "false_ceiling" && concept === "tailored" && prefs.types.includes("cove")) {
     rationale.push("Cove lighting was skipped because the room is too small for it.");
+  }
+
+  // Kitchens: general light in neutral white (food, safety, cleaning) unless the client
+  // named a colour; under-cabinet and shelf strips keep the look's warmer colour.
+  const askedColour = concept === "tailored" && !!project.requirements.brief?.honoured?.some((h) => h.startsWith("Light colour"));
+  if (project.spaceType === "kitchen" && !askedColour && prefs.cct < 4000) {
+    for (const d of drafts) if (d.layer === "ambient") d.cct = 4000;
+    rationale.push(`Ceiling lights in neutral white (4000 K) for cooking and cleaning; the strips stay at ${prefs.cct} K for warmth.`);
   }
 
   return {

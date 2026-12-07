@@ -117,7 +117,8 @@ export function calculateDensityAmbient(input: DensityInput, config: EngineConfi
   if (hm < 0.3) throw new LightingInputError("The fitting would hang too low above the floor. Check the ceiling height.", "ceilingHeight");
   // A soft scheme is about pools of light rather than an even wash (the cove or
   // lamps fill in), so fittings may sit further apart.
-  const spacingRelax = brightness === "soft" ? 1.4 : 1;
+  // Kitchens need even light along every counter (uniformity ≥ 0.6): keep fittings closer.
+  const spacingRelax = room.spaceType === "kitchen" ? 0.75 : brightness === "soft" ? 1.4 : 1;
   const sMax = maxSpacing(hm, fixture.beamAngle, classifyDistribution(fixture, config), config) * spacingRelax;
   if (spacingRelax !== 1) {
     log.add({ id: "spacing.relaxed", label: "Fitting spacing", value: `× ${spacingRelax}`, source: "neuhom_default", note: "Soft scheme: wider spacing allowed; light is meant to fall in pools, not evenly." });
@@ -142,7 +143,7 @@ export function calculateDensityAmbient(input: DensityInput, config: EngineConfi
   // Still too bright because the spacing rule forces a minimum grid (e.g. 2 × 2
   // in a small room even with the smallest fitting): allow somewhat wider
   // spacing rather than over-light the room.
-  if (densityState(densityOf(layout.count), range) === "high") {
+  if (densityState(densityOf(layout.count), range) === "high" && room.spaceType !== "kitchen") {
     const wider = sMax * 1.4;
     for (let n = layout.count - 1; n >= 1; n--) {
       const g = fitGrid(room.length, room.width, n, wider, config);

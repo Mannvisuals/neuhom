@@ -215,7 +215,8 @@ export function buildScene(p: Project, design: Design): Scene {
 
   return sceneSchema.parse({
     spaceType: p.spaceType,
-    cct: design.cct,
+    // the colour people see first is the general light (e.g. neutral downlights in a kitchen)
+    cct: design.fixtures.find((f) => f.layer === "ambient" && f.type !== "cove")?.cct ?? design.cct,
     mood: design.brightness,
     look: design.concept,
     groups: [...groups.values()].slice(0, 20),

@@ -107,7 +107,9 @@ describe("design evaluation", () => {
     const p = project("living_room");
     const d = generateDesign(p, "minimal_functional");
     const base = evaluateDesign(p, d);
-    const fewer = evaluateDesign(p, { ...d, fixtures: d.fixtures.slice(0, 1) });
+    // remove all but one general light, and halve its output (wide 120° catalogue downlights mean only a few are needed)
+    const amb = d.fixtures.filter((f) => f.layer === "ambient");
+    const fewer = evaluateDesign(p, { ...d, fixtures: [{ ...amb[0]!, lumens: amb[0]!.lumens / 2, watts: amb[0]!.watts / 2 }] });
     expect(fewer.ambient.achievedLux).toBeLessThan(base.ambient.achievedLux);
     expect(fewer.state).toBe("low");
     expect(fewer.connectedLoadW).toBeLessThan(base.connectedLoadW);

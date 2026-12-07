@@ -86,3 +86,34 @@ describe("/api/read-render answers", () => {
     if (k !== undefined) process.env.ANTHROPIC_API_KEY = k;
   });
 });
+
+describe("picture matching keeps the engineering essentials (galley kitchen feedback)", () => {
+  const galley = (): Project => ({
+    ...office(),
+    spaceType: "kitchen",
+    space: { ...defaultSpace(), counterWalls: ["left", "right"], length: { value: ft(7), unknown: false }, width: { value: ft(14), unknown: false }, ceilingHeight: { value: ft(9), unknown: false } },
+    requirements: { ...defaultRequirements("kitchen"), brief: { source: "ai", headline: "x", concept: "warm_cosy", cct: "3000", brightness: "balanced", ambient: "downlights", accent: "none", accentTarget: "shelves", cove: "no", decorative: "none", extras: ["shelf_strip"], ceiling: "false_ceiling", rationale: [] } },
+  });
+  const twoAtFarEnd = renderReadingSchema.parse({ fittings: [{ kind: "recessed_downlight", at: [{ across: 0.35, depth: 0.15 }, { across: 0.65, depth: 0.15 }] }, { kind: "led_strip", runs: [{ from: { across: 0.9, depth: 0.2 }, to: { across: 0.9, depth: 0.8 } }] }] });
+
+  it("neutral-white downlights in a kitchen, warm strips allowed", () => {
+    const d = generateDesign(galley());
+    expect(d.fixtures.filter((f) => f.layer === "ambient").every((f) => f.cct === 4000)).toBe(true);
+    expect(d.fixtures.filter((f) => f.type === "led_strip").every((f) => f.cct === 3000)).toBe(true);
+  });
+
+  it("lights a galley along its whole length", () => {
+    const d = generateDesign(galley());
+    const ys = d.fixtures.filter((f) => f.layer === "ambient").map((f) => f.y);
+    expect(Math.min(...ys)).toBeLessThan(ft(14) * 0.3);
+    expect(Math.max(...ys)).toBeGreaterThan(ft(14) * 0.7);
+  });
+
+  it("keeps counter strips and the plan's downlights when the picture shows too few", () => {
+    const p = galley();
+    const d = generateDesign(p);
+    const m = designFromRender(p, d, twoAtFarEnd)!;
+    expect(m.fixtures.filter((f) => f.type === "led_strip" && f.layer === "task").length).toBe(2);
+    expect(m.fixtures.filter((f) => f.layer === "ambient").length).toBe(d.fixtures.filter((f) => f.layer === "ambient").length);
+  });
+});

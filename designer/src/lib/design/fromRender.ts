@@ -97,8 +97,9 @@ export function designFromRender(p: Project, current: Design, reading: RenderRea
   const facing = p.space.photoFacing ?? "top";
   const margin = 0.25;
   const clamp = (pt: { x: number; y: number }) => ({ x: round(Math.min(L - margin, Math.max(margin, pt.x))), y: round(Math.min(W - margin, Math.max(margin, pt.y))) });
-  const cct = current.cct;
   const cri = current.fixtures[0]?.cri ?? 90;
+  // light colour per layer follows the engine's plan (e.g. neutral downlights, warm strips in a kitchen)
+  const cctOf = (layer: Layer) => current.fixtures.find((f) => f.layer === layer)?.cct ?? current.cct;
 
   const make = (ref: ReferenceFitting, layer: Layer, pos: { x: number; y: number; x2?: number; y2?: number }, extra: Partial<Draft> = {}): Draft => ({
     layer,
@@ -106,7 +107,7 @@ export function designFromRender(p: Project, current: Design, reading: RenderRea
     lumens: ref.lumens,
     watts: ref.watts,
     beamAngle: ref.beamAngle,
-    cct,
+    cct: cctOf(layer),
     cri,
     mounting: ref.mounting,
     specSource: ref.catalogue ? "product_datasheet" : "generic_reference",
@@ -192,6 +193,30 @@ export function designFromRender(p: Project, current: Design, reading: RenderRea
   }
 
   if (!drafts.some((d) => d.layer === "ambient" || d.layer === "accent")) return null;
+
+  const strip = ({ id: _i, code: _c, ...rest }: PlacedFixture): Draft => rest;
+  // Task lights the plan needs (under-cabinet, mirror, bedside) always stay: a picture
+  // rarely shows them clearly. Strips the picture shows are dropped when the plan has its own.
+  const planTask = current.fixtures.filter((f) => f.layer === "task");
+  const planStrips = current.fixtures.filter((f) => f.type === "led_strip" && f.layer !== "task");
+  let kept = drafts.filter((d) => !(d.type === "led_strip" && (planTask.some((t) => t.type === "led_strip") || planStrips.length)));
+  kept = [...kept.filter((d) => d.layer !== "task"), ...planTask.map(strip), ...planStrips.map(strip)];
+
+  // General light must still light the whole room to the standard. If the picture's
+  // downlights leave part of the room dark, or can't reach the standard, use the plan's.
+  const amb = kept.filter((d) => d.layer === "ambient" && d.type !== "cove");
+  const pts = amb.flatMap((d) => (d.x2 !== undefined ? [{ x: d.x, y: d.y }, { x: (d.x + d.x2) / 2, y: (d.y + d.y2!) / 2 }, { x: d.x2, y: d.y2! }] : [{ x: d.x, y: d.y }]));
+  let darkest = 0;
+  for (let x = 0.4; x <= L - 0.4; x += 0.4)
+    for (let y = 0.4; y <= W - 0.4; y += 0.4) darkest = Math.max(darkest, pts.length ? Math.min(...pts.map((p2) => Math.hypot(p2.x - x, p2.y - y))) : Infinity);
+  const lumensOf = (d: Draft) => d.lumens * (d.x2 !== undefined ? Math.hypot(d.x2 - d.x, d.y2! - d.y) : 1);
+  const density = amb.reduce((s, d) => s + lumensOf(d), 0) / areaSqFt / adj;
+  const reach = Math.max(1.8, Math.min(2.6, room.ceilingHeight - 0.75));
+  if (darkest > reach || density < range.min * 0.9) {
+    kept = [...kept.filter((d) => !(d.layer === "ambient" && d.type !== "cove")), ...current.fixtures.filter((f) => f.layer === "ambient" && f.type !== "cove").map(strip)];
+  }
+  drafts.length = 0;
+  drafts.push(...kept);
   const counts = new Map<string, number>();
   for (const d of drafts) counts.set(d.type, (counts.get(d.type) ?? 0) + 1);
   return {

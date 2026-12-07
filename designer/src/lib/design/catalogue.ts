@@ -41,9 +41,9 @@ export const CATALOGUE_FITTINGS: ReferenceFitting[] = [
     catalogue: { code: "CE-HCL-6", family: "Havelux COB downlight", page: 19, lumensSource: "catalogue", cutoutMm: "55", note: "Mirrored reflector: rose gold, champagne gold, white, matte white, chrome" } }),
   c({ id: "ce-dpb-07", type: "recessed_downlight", label: "Deep COB 7 W", lumens: est(7), watts: 7, beamAngle: 60, mounting: "recessed", defaultLayer: "ambient",
     catalogue: { code: "CE-DPB-07", family: "Deep COB downlight", page: 19, lumensSource: "estimated", cutoutMm: "65", heightMm: 74, note: "Honeycomb mesh available for anti-glare" } }),
-  c({ id: "ce-ssl-12", type: "recessed_downlight", label: "Stellar Softglow 12 W", lumens: 1320, watts: 12, beamAngle: 60, mounting: "recessed", defaultLayer: "ambient",
+  c({ id: "ce-ssl-12", type: "recessed_downlight", label: "Stellar Softglow 12 W", lumens: 1320, watts: 12, beamAngle: 120, mounting: "recessed", defaultLayer: "ambient",
     catalogue: { code: "CE-SSL-12", family: "Stellar Softglow anti-glare downlight", page: 31, lumensSource: "catalogue", cutoutMm: "75" } }),
-  c({ id: "ce-ssl-18", type: "recessed_downlight", label: "Stellar Softglow 18 W", lumens: 1980, watts: 18, beamAngle: 60, mounting: "recessed", defaultLayer: "ambient",
+  c({ id: "ce-ssl-18", type: "recessed_downlight", label: "Stellar Softglow 18 W", lumens: 1980, watts: 18, beamAngle: 120, mounting: "recessed", defaultLayer: "ambient",
     catalogue: { code: "CE-SSL-18", family: "Stellar Softglow anti-glare downlight", page: 31, lumensSource: "catalogue", cutoutMm: "95" } }),
 
   // ── Surface downlights (no false ceiling) ──

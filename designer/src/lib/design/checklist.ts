@@ -54,7 +54,7 @@ export function checkPlan(p: Project, design: Design, m: DesignMetrics): PlanChe
 
   // 3. kitchen counters
   if (p.spaceType === "kitchen") {
-    const runs = p.space.counterWalls?.length ?? 1;
+    const runs = p.space.counterWalls?.length || 1;
     const strips = design.fixtures.filter((f) => f.type === "led_strip" && f.layer === "task").length;
     out.push({ id: "counter", label: "Under-cabinet light on every counter", status: strips >= runs ? "pass" : "fail", note: `${strips} strip run${strips === 1 ? "" : "s"} for ${runs} counter run${runs === 1 ? "" : "s"}.` });
   }
@@ -84,9 +84,16 @@ export function checkPlan(p: Project, design: Design, m: DesignMetrics): PlanChe
   }
 
   // 6. one light colour; homes warm
-  const ccts = [...new Set(design.fixtures.map((f) => f.cct))];
-  const spread = Math.max(...ccts) - Math.min(...ccts);
-  out.push({ id: "cct", label: "One light colour", status: spread <= 500 ? "pass" : "warn", note: ccts.length === 1 ? `${ccts[0]} K throughout.` : `${ccts.join(" K, ")} K in one room.` });
+  // one colour for the general light; task / accent strips may be deliberately warmer
+  const ambCcts = [...new Set(design.fixtures.filter((f) => f.layer === "ambient" && f.type !== "cove").map((f) => f.cct))];
+  const allCcts = [...new Set(design.fixtures.map((f) => f.cct))];
+  const spread = ambCcts.length ? Math.max(...ambCcts) - Math.min(...ambCcts) : 0;
+  out.push({
+    id: "cct",
+    label: "One light colour",
+    status: spread <= 500 ? "pass" : "warn",
+    note: allCcts.length === 1 ? `${allCcts[0]} K throughout.` : spread <= 500 ? `General light ${ambCcts.join(" / ")} K; strips and accents ${allCcts.filter((c) => !ambCcts.includes(c)).join(" / ")} K.` : `${ambCcts.join(" K, ")} K mixed in the general light.`,
+  });
   if (p.spaceType === "living_room" || p.spaceType === "bedroom") {
     const asked = design.concept === "tailored" && p.requirements.brief?.honoured?.some((h) => h.startsWith("Light colour"));
     out.push({ id: "warm", label: "Warm light for living and sleeping", status: design.cct <= 3000 || asked ? "pass" : "warn", note: design.cct <= 3000 ? `${design.cct} K.` : asked ? `${design.cct} K, as you asked.` : `${design.cct} K — 3000 K or warmer is usual here.` });
