@@ -162,6 +162,12 @@ export function resolvePreferences(p: Project, concept: Concept): ResolvedPrefer
   }
   // Panels are the affordable option: only for a budget scheme or when the client asks for them.
   const allowValue = req.budget === "essential" || (concept !== "premium_architectural" && (req.brief?.budget === "affordable" || !!req.brief?.honoured?.includes("Panel lights")));
+  // offices: hanging Linear 50×70 by default (Neuhom); panels only for affordable schemes
+  let officeLinear = false;
+  if (ambientType === "panel" && !allowValue && space === "office" && !(concept === "tailored" && b)) {
+    ambientType = "linear_profile";
+    officeLinear = true;
+  }
   if (ambientType === "panel" && !allowValue) ambientType = recess ? "recessed_downlight" : "surface_downlight";
   const types = new Set<FixtureType>([ambientType]);
   if (wantCove && cove) types.add("cove");
@@ -176,7 +182,7 @@ export function resolvePreferences(p: Project, concept: Concept): ResolvedPrefer
     cri,
     brightness,
     ambientType,
-    ambientSuspended: concept === "tailored" && req.brief?.ambient === "suspended_linears",
+    ambientSuspended: (concept === "tailored" && req.brief?.ambient === "suspended_linears") || officeLinear,
     allowValue,
     cove: wantCove && cove,
     accent: wantAccent,

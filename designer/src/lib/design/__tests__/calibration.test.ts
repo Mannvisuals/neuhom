@@ -46,10 +46,26 @@ describe("practical fitting counts", () => {
     expect(r.m.state).toBe("ok");
   });
 
-  it("15 × 10 ft office with false ceiling: 2–4 panels", () => {
-    const r = ambientDownlights(room("office", 15, 10, 9.5));
+  it("15 × 10 ft office: hanging Linear 50×70 by default, 2×2 panels when affordable", () => {
+    const p = room("office", 15, 10, 9.5);
+    const runs = generateDesign(p).fixtures.filter((f) => f.type === "linear_profile");
+    expect(runs.length).toBeGreaterThanOrEqual(1);
+    expect(runs.every((f) => f.mounting === "suspended")).toBe(true);
+    const cheap = room("office", 15, 10, 9.5, {}, { budget: "essential" });
+    const r = ambientDownlights(cheap);
     expect(r.count).toBeGreaterThanOrEqual(2);
     expect(r.count).toBeLessThanOrEqual(4);
+  });
+
+  it("homes wash the TV / feature wall with Axis Pro Wall Washers; shops use Axis track", () => {
+    const living = room("living_room", 16, 12, 10, {}, { ambience: "dramatic" });
+    const accents = generateDesign(living, "premium_architectural").fixtures.filter((f) => f.layer === "accent" && f.x2 === undefined);
+    expect(accents.length).toBeGreaterThan(0);
+    expect(accents.every((f) => f.referenceId === "ce-axw-12")).toBe(true);
+    const shop = room("retail", 30, 20, 11, { ceilingType: "flat_slab" });
+    const track = generateDesign(shop).fixtures.filter((f) => f.type === "track_spot");
+    expect(track.length).toBeGreaterThan(0);
+    expect(track.every((f) => f.referenceId?.startsWith("ce-axt"))).toBe(true);
   });
 
   it("12 × 10 ft bedroom: 2–6 small downlights, ≤ 45 W of downlights", () => {

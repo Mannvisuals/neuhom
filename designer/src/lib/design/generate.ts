@@ -280,7 +280,14 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
     const offset = round(Math.min(1.0, Math.max(0.5, drop * Math.tan(Math.PI / 6))), 2);
     const distance = drop / Math.cos(Math.PI / 6);
     const mf = maintenanceFactor({ environment: room.environment, dailyHours: std.dailyHours }, DEFAULT_CONFIG).value;
-    const opts = fittingsOfType(prefs.accentType);
+    const HOMES = ["living_room", "bedroom", "dining_room", "custom"];
+    const washWall = HOMES.includes(project.spaceType) && prefs.accentType === "cob_spot" && (target === "main_wall" || target === "tv");
+    const usable = fittingsOfType(prefs.accentType).filter((o) => !o.onlyFor || o.onlyFor.includes(project.spaceType));
+    // commercial spaces: the Axis track family first (Neuhom default for shops and showrooms)
+    const commercialTrack = usable.filter((o) => o.onlyFor);
+    const opts = washWall
+      ? usable.filter((o) => o.role === "wallwash")
+      : (prefs.accentType === "track_spot" && commercialTrack.length ? commercialTrack : usable.filter((o) => !o.onlyFor)).filter((o) => o.role !== "wallwash");
     const pickFor = (beam: number) =>
       calculateAccent({ spaceType: project.spaceType, ambientLux: Math.max(targetLux, 50), distance, incidenceAngleDeg: 60, beamAngle: beam, maintenanceFactor: mf });
     const ref = opts.find((o) => o.lumens >= pickFor(o.beamAngle).requiredLumens) ?? opts[opts.length - 1]!;

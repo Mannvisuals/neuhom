@@ -28,6 +28,8 @@ export interface ReferenceFitting {
   tier?: "value";
   /** only for these spaces (e.g. 2×2 grid panels are for offices, never homes) */
   onlyFor?: string[];
+  /** special-purpose optic, used only for that job (e.g. "wallwash") */
+  role?: "wallwash";
   /** generic items: why they are not a catalogue product */
   sourcing?: "custom" | "sourced";
 }

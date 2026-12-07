@@ -22,7 +22,7 @@ export const sceneSchema = z.object({
   groups: z
     .array(
       z.object({
-        kind: z.enum(["recessed_downlights", "surface_downlights", "panels", "cob_spots", "track_spots", "linear_profiles", "suspended_linears", "cove", "under_cabinet_strip", "shelf_strip", "led_strip", "pendants", "chandelier", "wall_lights", "decorative"]),
+        kind: z.enum(["recessed_downlights", "surface_downlights", "panels", "cob_spots", "wall_washers", "track_spots", "linear_profiles", "suspended_linears", "cove", "under_cabinet_strip", "shelf_strip", "led_strip", "pendants", "chandelier", "wall_lights", "decorative"]),
         count: z.number().int().min(1).max(200),
         where,
         target: z.enum(["none", "shelves", "artwork", "tv", "bed", "dining_table", "counter", "mirror", "feature_wall", "desks", "tables"]),
@@ -68,7 +68,7 @@ function kindOf(f: PlacedFixture, p: Project): Scene["groups"][number]["kind"] |
     case "panel":
       return "panels";
     case "cob_spot":
-      return "cob_spots";
+      return f.referenceId === "ce-axw-12" ? "wall_washers" : "cob_spots";
     case "track_spot":
       return "track_spots";
     case "pendant":
@@ -146,7 +146,7 @@ export function buildScene(p: Project, design: Design): Scene {
       case "cob_spot":
       case "track_spot":
         add({
-          kind: f.type === "cob_spot" ? "cob_spots" : "track_spots",
+          kind: f.referenceId === "ce-axw-12" ? "wall_washers" : f.type === "cob_spot" ? "cob_spots" : "track_spots",
           count: 1,
           where: f.layer === "accent" ? wall : "ceiling_grid",
           target: f.layer === "accent" ? (["shelves", "artwork", "tv", "bed", "dining_table"].includes(accentTarget) ? (accentTarget as Scene["groups"][number]["target"]) : "feature_wall") : "none",
@@ -259,6 +259,7 @@ const NOUN: Record<Scene["groups"][number]["kind"], [string, string]> = {
   surface_downlights: ["round surface-mounted LED downlight", "round surface-mounted LED downlights"],
   panels: ["square flat LED panel", "square flat LED panels"],
   cob_spots: ["small recessed adjustable spotlight", "small recessed adjustable spotlights"],
+  wall_washers: ["small recessed wall-washer downlight casting an even wash down the wall (no bright scallops)", "small recessed wall-washer downlights casting one even wash down the wall (no bright scallops)"],
   track_spots: ["black track spotlight on a ceiling track", "black track spotlights on a ceiling track"],
   linear_profiles: ["slim continuous linear LED profile set flush into the ceiling", "slim continuous linear LED profiles set flush into the ceiling"],
   suspended_linears: ["slim suspended linear LED light hanging on two thin steel cables", "slim suspended linear LED lights, each hanging on two thin steel cables"],

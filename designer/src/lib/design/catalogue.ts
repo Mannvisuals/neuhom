@@ -92,6 +92,16 @@ export const CATALOGUE_FITTINGS: ReferenceFitting[] = [
   c({ id: "ce-axs-18", type: "cob_spot", label: "Axis spot 18 W", lumens: est(18), watts: 18, beamAngle: 24, mounting: "recessed", defaultLayer: "accent",
     catalogue: { code: "CE-AXS-18", family: "Axis Front Openable spotlight", page: 12, lumensSource: "estimated", cutoutMm: "95", heightMm: 110, cri: [80, 90, 95], note: "24° optic on order (36° standard)" } }),
 
+  // ── Wall washing (TV / feature walls in homes) ──
+  c({ id: "ce-axw-12", type: "cob_spot", label: "Axis Pro Wall Washer 12 W", lumens: est(12), watts: 12, beamAngle: 60, mounting: "recessed", defaultLayer: "accent", role: "wallwash",
+    catalogue: { code: "CE-AXW-12", family: "Axis Pro Wall Washer", page: 13, lumensSource: "estimated", cutoutMm: "75", heightMm: 101, cri: [80, 90, 95], note: "Asymmetric wall-wash optic: even wash, no hot spots" } }),
+
+  // ── Track: Axis track for shops and showrooms ──
+  c({ id: "ce-axt-30", type: "track_spot", label: "Axis track 30 W", lumens: est(30), watts: 30, beamAngle: 36, mounting: "track", defaultLayer: "accent", onlyFor: ["retail", "hospitality", "office"],
+    catalogue: { code: "CE-AXT-30", family: "Axis track light", page: 27, lumensSource: "estimated", heightMm: 195, note: "2 / 3 / 4-wire track; 25–30 W" } }),
+  c({ id: "ce-axt-40", type: "track_spot", label: "Axis track 40 W", lumens: est(40), watts: 40, beamAngle: 36, mounting: "track", defaultLayer: "accent", onlyFor: ["retail", "hospitality", "office"],
+    catalogue: { code: "CE-AXT-40", family: "Axis track light", page: 27, lumensSource: "estimated", heightMm: 204, note: "2 / 3 / 4-wire track; 36–40 W" } }),
+
   // ── Track ──
   c({ id: "ce-rtl-10", type: "track_spot", label: "Reflect track 10 W", lumens: est(10), watts: 10, beamAngle: 36, mounting: "track", defaultLayer: "accent",
     catalogue: { code: "CE-RTL-10", family: "Reflect track light", page: 27, lumensSource: "estimated", heightMm: 135, note: "2 / 3 / 4-wire track" } }),
