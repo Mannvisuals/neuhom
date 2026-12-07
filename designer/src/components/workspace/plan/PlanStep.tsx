@@ -66,6 +66,36 @@ function DesignChecks({ checks }: { checks: PlanCheck[] }) {
   );
 }
 
+function ShapePicker({ runsAway, onPick }: { runsAway: boolean | null; onPick: (away: boolean) => void }) {
+  if (runsAway === null) return null;
+  const opts = [
+    { away: false, label: "Side to side" },
+    { away: true, label: "Away from the camera" },
+  ];
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-paper px-4 py-2.5 print:hidden">
+      <span className="text-[12.5px] text-ink-2">The room&apos;s long side runs</span>
+      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Which way the room's long side runs in your photo">
+        {opts.map((o) => (
+          <button
+            key={o.label}
+            type="button"
+            role="radio"
+            aria-checked={runsAway === o.away}
+            onClick={() => onPick(o.away)}
+            className={cn(
+              "rounded-full border px-3 py-1 text-[12px] font-medium transition-colors",
+              runsAway === o.away ? "border-ink bg-ink text-canvas" : "border-line-strong bg-surface text-ink-2 hover:text-ink",
+            )}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function PhotoWallPicker({ label, current, onPick }: { label: string; current: PhotoPos; onPick: (p: PhotoPos) => void }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-paper px-4 py-2.5 print:hidden">
@@ -177,6 +207,19 @@ export function PlanStep() {
     update(() => next);
     if (design.edited) saveVersion("Customised plan (before moving the feature wall)");
     setDesign(generateDesign(next, design.concept), "Feature wall set from your photo");
+  }
+
+  /** Which way the room runs in the photo; turns the plan (swaps length and width) if needed. */
+  const yIsAway = (p.space.photoFacing ?? "top") === "top" || (p.space.photoFacing ?? "top") === "bottom";
+  const lenV = p.space.length.value ?? 0;
+  const widV = p.space.width.value ?? 0;
+  const runsAway: boolean | null = !lenV || !widV || Math.abs(lenV - widV) < 0.05 ? null : yIsAway ? widV > lenV : lenV > widV;
+  function pickShape(away: boolean) {
+    if (!design || runsAway === null || runsAway === away) return;
+    const next = { ...p, space: { ...p.space, length: p.space.width, width: p.space.length } };
+    update(() => next);
+    if (design.edited) saveVersion("Customised plan (before turning the room)");
+    setDesign(generateDesign(next, design.concept), away ? "Room runs away from the camera" : "Room runs side to side");
   }
 
   function refresh() {
@@ -300,6 +343,7 @@ export function PlanStep() {
               {activeView === "relit" ? (
                 <>
                   <PhotoWallPicker label={featureLabel} current={photoWalls(p.space.photoFacing)[p.space.featureWall]} onPick={pickFeatureWall} />
+                  <ShapePicker runsAway={runsAway} onPick={pickShape} />
                   <RelitView key={design.id} design={design} photos={roomPhotos} />
                 </>
               ) : (
