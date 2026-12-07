@@ -24,6 +24,8 @@ export interface ReferenceFitting {
   ipRating?: string;
   /** present for Neuhom catalogue products */
   catalogue?: CatalogueInfo;
+  /** "value": the affordable option (flat panels) — only used when the client wants a budget scheme or asks for panels */
+  tier?: "value";
   /** generic items: why they are not a catalogue product */
   sourcing?: "custom" | "sourced";
 }

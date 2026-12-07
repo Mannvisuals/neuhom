@@ -152,7 +152,7 @@ describe("/api/analyse", () => {
 });
 
 describe("automatic application (one-step flow)", () => {
-  const brief: DesignBriefBody = { headline: "Bright kitchen", concept: "bright_contemporary", cct: "4000", brightness: "bright", ambient: "downlights", accent: "none", accentTarget: "none", cove: "no", decorative: "none", extras: ["under_cabinet"], ceiling: "false_ceiling", rationale: ["x"] };
+  const brief: DesignBriefBody = { headline: "Bright kitchen", concept: "bright_contemporary", cct: "4000", brightness: "bright", ambient: "downlights", accent: "none", accentTarget: "none", cove: "no", decorative: "none", extras: ["under_cabinet"], budget: "standard", ceiling: "false_ceiling", rationale: ["x"] };
 
   it("applies confident findings, the planned ceiling and the plan size", async () => {
     const { applyReadingAutomatically } = await import("../suggestions");
@@ -192,7 +192,7 @@ describe("repairAnalysis", () => {
       activities: ["reading", "sleeping"],
       layout: { frame: "photo", windows: ["top"], mainWall: { wall: "left", what: "bed headboard" }, zones: [{ kind: "bed", wall: "left", description: "bed" }] },
       existingLights: { description: "cove and downlights", ceilingPoints: "9" },
-      brief: { headline: "Warm calm bedroom", concept: "warm_cosy", cct: "2700", brightness: "soft", ambient: "downlights", accent: "spots", accentTarget: "bed", cove: "yes", decorative: "none", extras: ["bedside"], ceiling: "false_ceiling", rationale: ["Soft and warm"] },
+      brief: { headline: "Warm calm bedroom", concept: "warm_cosy", cct: "2700", brightness: "soft", ambient: "downlights", accent: "spots", accentTarget: "bed", cove: "yes", decorative: "none", extras: ["bedside"], budget: "standard", ceiling: "false_ceiling", rationale: ["Soft and warm"] },
     };
     const { data, filled } = repairAnalysis(messy);
     expect(data.roomType.value).toBe("bedroom");

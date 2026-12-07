@@ -23,6 +23,8 @@ export const briefSchema = z.object({
   cove: z.enum(["yes", "no"]),
   decorative: z.enum(["none", "pendant", "chandelier"]),
   extras: z.array(z.enum(["under_cabinet", "shelf_strip", "bedside", "mirror", "reading", "desk"])),
+  /** "affordable" only when the client asks for a budget scheme; panels are used only then */
+  budget: z.enum(["standard", "affordable", "premium"]),
   /** the ceiling to design for: what exists, or what the user plans */
   ceiling: z.enum(["false_ceiling", "flat_slab", "unsure"]),
   rationale: z.array(z.string()),
@@ -57,6 +59,10 @@ export function explicitAsks(text: string): { set: Partial<DesignBriefBody>; ask
   } else if (/\bdown ?lights?\b/.test(t) && !no("down ?light")) {
     set.ambient = /surface/.test(t) ? "surface_downlights" : "downlights";
     asked.push("Downlights");
+  }
+  if (/\b(affordable|budget|economical|low[- ]cost|cheap|value for money|inexpensive)\b/.test(t)) {
+    set.budget = "affordable";
+    asked.push("Budget-friendly fittings");
   }
   if (/\btracks?\b/.test(t) && !no("track")) {
     set.accent = "track";
@@ -130,7 +136,8 @@ export function ruleBrief(p: Project): DesignBrief {
           : "tailored";
   const cct: DesignBriefBody["cct"] = bright && !warm ? (commercial || space === "kitchen" ? "4000" : "3500") : warm ? "2700" : "3000";
   const brightness: DesignBriefBody["brightness"] = bright ? "bright" : softWords || (warm && !premium) ? "soft" : "balanced";
-  const ambient: DesignBriefBody["ambient"] = space === "office" ? "panels" : has(text, "showroom", "linear", "profile") || space === "retail" ? "linear_profiles" : "downlights";
+  const affordable = has(text, "affordable", "budget", "economical", "low cost", "cheap", "value for money");
+  const ambient: DesignBriefBody["ambient"] = space === "office" ? (affordable ? "panels" : "downlights") : has(text, "showroom", "linear", "profile") || space === "retail" ? "linear_profiles" : "downlights";
   const accent: DesignBriefBody["accent"] = minimal && !premium ? "none" : space === "retail" || has(text, "showroom", "track") ? "track" : warm || premium || dramatic ? "spots" : "none";
 
   return honourAsks({
@@ -146,6 +153,7 @@ export function ruleBrief(p: Project): DesignBrief {
     cove: (warm || premium || has(text, "cove", "glow")) && !commercial && space !== "kitchen" && space !== "bathroom" ? "yes" : "no",
     decorative: premium && (space === "living_room" || space === "dining_room" || space === "hospitality") ? (space === "dining_room" ? "pendant" : "chandelier") : "none",
     extras: [],
+    budget: affordable ? "affordable" : premium ? "premium" : "standard",
     ceiling: "unsure",
     rationale: ["Chosen from the feel you described."],
   }, raw);

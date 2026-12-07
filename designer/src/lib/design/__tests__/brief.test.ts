@@ -20,7 +20,7 @@ const brief = (over: Partial<DesignBrief> = {}): DesignBrief => ({
   source: "ai",
   ...briefSchema.parse({
     headline: "Bright steel showroom", concept: "bright_contemporary", cct: "4000", brightness: "bright", ambient: "linear_profiles",
-    accent: "track", accentTarget: "shelves", cove: "no", decorative: "none", extras: ["shelf_strip"], ceiling: "flat_slab", rationale: ["Neutral white keeps steel looking true"],
+    accent: "track", accentTarget: "shelves", cove: "no", decorative: "none", extras: ["shelf_strip"], budget: "standard", ceiling: "flat_slab", rationale: ["Neutral white keeps steel looking true"],
   }),
   ...over,
 });
@@ -99,13 +99,15 @@ describe("cosy bedrooms (real feedback)", () => {
     expect(b.cct).toBe("2700");
   });
 
-  it("uses two downlights at the foot of the bed, none over the pillows", () => {
+  it("uses a few small downlights, none over the pillows", () => {
     const p = cosy();
     const d = generateDesign(p);
     const downs = d.fixtures.filter((f) => f.layer === "ambient" && f.x2 === undefined);
-    expect(downs.length).toBe(2);
-    // bed wall is on the right: every downlight at least ~2 m out from it
-    for (const f of downs) expect(3.66 - f.x).toBeGreaterThan(1.9);
+    // knowledge base: "a few dimmable downlights off the bed line"
+    expect(downs.length).toBeGreaterThanOrEqual(2);
+    expect(downs.length).toBeLessThanOrEqual(4);
+    // bed wall is on the right: no downlight within 1 m of it
+    for (const f of downs) expect(3.66 - f.x).toBeGreaterThan(1.0);
     const m = evaluateDesign(p, d);
     expect(m.density.effective).toBeLessThan(16);
   });
@@ -143,5 +145,27 @@ describe("named fittings are kept (real feedback: hanging linears)", () => {
       expect(f.x).toBeCloseTo(f.x2!, 3); // rows run top to bottom
       expect(f.suspensionLength!).toBeGreaterThan(1);
     }
+  });
+});
+
+describe("panels only for budget schemes (Neuhom rule)", () => {
+  const isPanel = (id?: string) => !!id && (id.startsWith("ce-slp") || id.startsWith("ce-sulp") || id.startsWith("ce-cbp"));
+  it("never uses panels for standard, premium or modern looks", () => {
+    for (const s of ["living_room", "bedroom", "kitchen", "office", "bathroom"] as const) {
+      for (const vibe of ["", "premium modern look", "clean minimal"]) {
+        const p = project({ spaceType: s });
+        p.requirements = { ...defaultRequirements(s), vibe };
+        p.requirements.brief = ruleBrief(p);
+        expect(generateDesign(p).fixtures.some((f) => isPanel(f.referenceId)), `${s} "${vibe}"`).toBe(false);
+      }
+    }
+  });
+  it("allows panels when the client wants an affordable scheme", () => {
+    const p = project({ spaceType: "office" });
+    p.requirements = { ...defaultRequirements("office"), vibe: "keep it affordable" };
+    p.requirements.brief = ruleBrief(p);
+    expect(p.requirements.brief.budget).toBe("affordable");
+    expect(p.requirements.brief.honoured).toContain("Budget-friendly fittings");
+    expect(generateDesign(p).fixtures.some((f) => isPanel(f.referenceId))).toBe(true);
   });
 });

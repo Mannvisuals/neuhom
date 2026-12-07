@@ -129,7 +129,7 @@ export async function POST(req: Request) {
     const parsed = { data };
     const { brief: aiBrief, ...reading } = parsed.data;
     // a look with guessed style fields is worse than the rule-based one
-    const brief = filled.some((f) => f.startsWith("enum:brief.")) ? null : aiBrief;
+    const brief = filled.some((f) => f.startsWith("enum:brief.") && f !== "enum:brief.budget") ? null : aiBrief;
     console.log("Analyse ok", { ms: Date.now() - started, images: body.images.length, model: response.model });
     return reply({ ok: true, reading, brief, model: response.model });
   } catch (err) {

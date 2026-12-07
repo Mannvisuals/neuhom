@@ -11,6 +11,8 @@ export interface ResolvedPreferences {
   cri: number;
   brightness: BrightnessPreference;
   ambientType: FixtureType;
+  /** affordable scheme (or panels asked for): flat panels may be used */
+  allowValue: boolean;
   /** linear runs hung on cables rather than set into the ceiling */
   ambientSuspended?: boolean;
   cove: boolean;
@@ -158,6 +160,9 @@ export function resolvePreferences(p: Project, concept: Concept): ResolvedPrefer
     taskKinds = [...new Set([...taskKinds, ...b.extras.filter((e) => e in extra).map((e) => extra[e]!)])];
     shelfStrip = shelfStrip || b.extras.includes("shelf_strip");
   }
+  // Panels are the affordable option: only for a budget scheme or when the client asks for them.
+  const allowValue = req.budget === "essential" || (concept !== "premium_architectural" && (req.brief?.budget === "affordable" || !!req.brief?.honoured?.includes("Panel lights")));
+  if (ambientType === "panel" && !allowValue) ambientType = recess ? "recessed_downlight" : "surface_downlight";
   const types = new Set<FixtureType>([ambientType]);
   if (wantCove && cove) types.add("cove");
   if (wantAccent) types.add(accentType);
@@ -172,6 +177,7 @@ export function resolvePreferences(p: Project, concept: Concept): ResolvedPrefer
     brightness,
     ambientType,
     ambientSuspended: concept === "tailored" && req.brief?.ambient === "suspended_linears",
+    allowValue,
     cove: wantCove && cove,
     accent: wantAccent,
     accentType,

@@ -39,6 +39,8 @@ export interface DensityInput {
   brightness?: BrightnessPreference;
   /** override the standard's target density (lm/sq ft) */
   targetDensity?: number;
+  /** another layer (a cove) gives the even fill, so downlights may sit further apart */
+  supportedByIndirect?: boolean;
 }
 
 export interface DensityResult {
@@ -118,7 +120,8 @@ export function calculateDensityAmbient(input: DensityInput, config: EngineConfi
   // A soft scheme is about pools of light rather than an even wash (the cove or
   // lamps fill in), so fittings may sit further apart.
   // Kitchens need even light along every counter (uniformity ≥ 0.6): keep fittings closer.
-  const spacingRelax = room.spaceType === "kitchen" ? 0.75 : brightness === "soft" ? 1.4 : 1;
+  // (wide-beam fittings only: a 36° downlight's own spacing rule is already tight)
+  const spacingRelax = room.spaceType === "kitchen" ? (fixture.beamAngle >= 90 ? 0.75 : 1) : brightness === "soft" || input.supportedByIndirect ? 1.4 : 1;
   const sMaxRaw = maxSpacing(hm, fixture.beamAngle, classifyDistribution(fixture, config), config) * spacingRelax;
   // kitchens: never more than 1.8 m between ceiling lights, so every counter run is evenly lit
   const sMax = room.spaceType === "kitchen" ? Math.min(sMaxRaw, 1.8) : sMaxRaw;
@@ -145,8 +148,8 @@ export function calculateDensityAmbient(input: DensityInput, config: EngineConfi
   // Still too bright because the spacing rule forces a minimum grid (e.g. 2 × 2
   // in a small room even with the smallest fitting): allow somewhat wider
   // spacing rather than over-light the room.
-  if (densityState(densityOf(layout.count), range) === "high" && room.spaceType !== "kitchen") {
-    const wider = sMax * 1.4;
+  if (densityState(densityOf(layout.count), range) === "high") {
+    const wider = room.spaceType === "kitchen" ? Math.min(sMaxRaw * 1.4, 1.8) : sMax * 1.4;
     for (let n = layout.count - 1; n >= 1; n--) {
       const g = fitGrid(room.length, room.width, n, wider, config);
       if (g.count < layout.count && densityState(densityOf(g.count), range) === "ok") {

@@ -113,7 +113,7 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
   const targetLux = Math.round(
     Math.min(std.ambient.max, Math.max(std.ambient.min, std.ambient.target * DEFAULT_CONFIG.brightnessMultiplier[prefs.brightness])),
   );
-  const candidates = prefs.ambientType === "linear_profile" ? [] : fittingsOfType(prefs.ambientType);
+  const candidates = prefs.ambientType === "linear_profile" ? [] : fittingsOfType(prefs.ambientType).filter((r) => prefs.allowValue || r.tier !== "value");
   // A cove is part of the ambient layer ("cove + a few downlights"): count about
   // half its light (indirect, trough losses) so fewer downlights are needed, but
   // keep the room at its minimum with the cove switched off.
@@ -128,7 +128,7 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
   }
   let best: { ref: ReferenceFitting; result: DensityResult; score: number } | undefined;
   for (const ref of candidates) {
-    const result = calculateDensityAmbient({ room: roomInput, fixture: toSpec(ref), brightness: prefs.brightness, targetDensity: ceilingTarget });
+    const result = calculateDensityAmbient({ room: roomInput, fixture: toSpec(ref), brightness: prefs.brightness, targetDensity: ceilingTarget, supportedByIndirect: coveDensity > 0 });
     const score =
       (result.state === "ok" ? 0 : 1000) +
       (result.layout?.tooDense ? 500 : 0) +

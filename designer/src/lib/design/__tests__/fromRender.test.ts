@@ -92,7 +92,7 @@ describe("picture matching keeps the engineering essentials (galley kitchen feed
     ...office(),
     spaceType: "kitchen",
     space: { ...defaultSpace(), counterWalls: ["left", "right"], length: { value: ft(7), unknown: false }, width: { value: ft(14), unknown: false }, ceilingHeight: { value: ft(9), unknown: false } },
-    requirements: { ...defaultRequirements("kitchen"), brief: { source: "ai", headline: "x", concept: "warm_cosy", cct: "3000", brightness: "balanced", ambient: "downlights", accent: "none", accentTarget: "shelves", cove: "no", decorative: "none", extras: ["shelf_strip"], ceiling: "false_ceiling", rationale: [] } },
+    requirements: { ...defaultRequirements("kitchen"), brief: { source: "ai", headline: "x", concept: "warm_cosy", cct: "3000", brightness: "balanced", ambient: "downlights", accent: "none", accentTarget: "shelves", cove: "no", decorative: "none", extras: ["shelf_strip"], budget: "standard", ceiling: "false_ceiling", rationale: [] } },
   });
   const twoAtFarEnd = renderReadingSchema.parse({ fittings: [{ kind: "recessed_downlight", at: [{ across: 0.35, depth: 0.15 }, { across: 0.65, depth: 0.15 }] }, { kind: "led_strip", runs: [{ from: { across: 0.9, depth: 0.2 }, to: { across: 0.9, depth: 0.8 } }] }] });
 

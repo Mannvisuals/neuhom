@@ -138,7 +138,7 @@ describe("glare rules from the knowledge base", () => {
 
   it("drops a centre chandelier only when a fan is confirmed and it wasn't asked for", () => {
     const p = room("living_room", 16, 12, 10, { ceilingFan: true });
-    p.requirements = { ...p.requirements, brief: { source: "ai", headline: "x", concept: "premium_architectural", cct: "3000", brightness: "balanced", ambient: "downlights", accent: "spots", accentTarget: "tv", cove: "yes", decorative: "chandelier", extras: [], ceiling: "false_ceiling", rationale: [] } };
+    p.requirements = { ...p.requirements, brief: { source: "ai", headline: "x", concept: "premium_architectural", cct: "3000", brightness: "balanced", ambient: "downlights", accent: "spots", accentTarget: "tv", cove: "yes", decorative: "chandelier", extras: [], budget: "standard", ceiling: "false_ceiling", rationale: [] } };
     expect(generateDesign(p).fixtures.some((f) => f.type === "chandelier")).toBe(false);
     p.requirements.brief = { ...p.requirements.brief!, honoured: ["A chandelier"] };
     expect(generateDesign(p).fixtures.some((f) => f.type === "chandelier")).toBe(true);
