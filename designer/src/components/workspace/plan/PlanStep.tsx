@@ -28,7 +28,7 @@ import { NightPreview } from "./NightPreview";
 import { RelitView } from "./RelitView";
 import { checkPlan, type PlanCheck } from "@/lib/design/checklist";
 import { photoWalls } from "@/lib/visual/scene";
-import type { Wall } from "@/lib/project/types";
+import type { Project, Wall } from "@/lib/project/types";
 
 type PhotoPos = "left_wall" | "far_wall" | "right_wall" | "near_wall";
 const PHOTO_POS: { value: PhotoPos; label: string }[] = [
@@ -66,8 +66,7 @@ function DesignChecks({ checks }: { checks: PlanCheck[] }) {
   );
 }
 
-function ShapePicker({ runsAway, onPick }: { runsAway: boolean | null; onPick: (away: boolean) => void }) {
-  if (runsAway === null) return null;
+function ShapePicker({ runsAway, onPick }: { runsAway: boolean; onPick: (away: boolean) => void }) {
   const opts = [
     { away: false, label: "Side to side" },
     { away: true, label: "Away from the camera" },
@@ -211,12 +210,15 @@ export function PlanStep() {
 
   /** Which way the room runs in the photo; turns the plan (swaps length and width) if needed. */
   const yIsAway = (p.space.photoFacing ?? "top") === "top" || (p.space.photoFacing ?? "top") === "bottom";
-  const lenV = p.space.length.value ?? 0;
-  const widV = p.space.width.value ?? 0;
-  const runsAway: boolean | null = !lenV || !widV || Math.abs(lenV - widV) < 0.05 ? null : yIsAway ? widV > lenV : lenV > widV;
+  // use the size the plan actually uses (a rough size may not be saved as length / width)
+  const lenV = room.length;
+  const widV = room.width;
+  const square = Math.abs(lenV - widV) < 0.05;
+  const runsAway: boolean = yIsAway ? widV > lenV : lenV > widV;
   function pickShape(away: boolean) {
-    if (!design || runsAway === null || runsAway === away) return;
-    const next = { ...p, space: { ...p.space, length: p.space.width, width: p.space.length } };
+    if (!design || square || runsAway === away) return;
+    const keep = (d: Project["space"]["length"], v: number) => ({ ...d, value: v, unknown: false, approx: d.approx ?? (d.value === null || d.unknown) });
+    const next = { ...p, space: { ...p.space, length: keep(p.space.length, widV), width: keep(p.space.width, lenV) } };
     update(() => next);
     if (design.edited) saveVersion("Customised plan (before turning the room)");
     setDesign(generateDesign(next, design.concept), away ? "Room runs away from the camera" : "Room runs side to side");
@@ -343,7 +345,7 @@ export function PlanStep() {
               {activeView === "relit" ? (
                 <>
                   <PhotoWallPicker label={featureLabel} current={photoWalls(p.space.photoFacing)[p.space.featureWall]} onPick={pickFeatureWall} />
-                  <ShapePicker runsAway={runsAway} onPick={pickShape} />
+                  {!square && <ShapePicker runsAway={runsAway} onPick={pickShape} />}
                   <RelitView key={design.id} design={design} photos={roomPhotos} />
                 </>
               ) : (
