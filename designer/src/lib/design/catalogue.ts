@@ -81,7 +81,7 @@ export const CATALOGUE_FITTINGS: ReferenceFitting[] = [
     catalogue: { code: "CE-SLP-18", family: "Sleek LED panel", page: 30, lumensSource: "catalogue", cutoutMm: "178" } }),
   c({ id: "ce-slp-24", type: "panel", label: "Sleek panel 24 W", lumens: 2640, watts: 24, beamAngle: 120, mounting: "recessed",  defaultLayer: "ambient", tier: "value",
     catalogue: { code: "CE-SLP-24", family: "Sleek LED panel", page: 30, lumensSource: "catalogue", cutoutMm: "305" } }),
-  c({ id: "ce-cbp-36", type: "panel", label: "2×2 recessed panel 36 W (12×24 in)", lumens: 3960, watts: 36, beamAngle: 120, mounting: "recessed",  defaultLayer: "ambient", tier: "value",
+  c({ id: "ce-cbp-36", type: "panel", label: "2×2 recessed panel 36 W (12×24 in)", lumens: 3960, watts: 36, beamAngle: 120, mounting: "recessed",  defaultLayer: "ambient", tier: "value", onlyFor: ["office"],
     catalogue: { code: "CE-CBP-36", family: "2×2 recessed panel", page: 34, lumensSource: "catalogue", note: "For grid ceilings" } }),
 
   // ── Accent: adjustable recessed spots ──

@@ -26,6 +26,8 @@ export interface ReferenceFitting {
   catalogue?: CatalogueInfo;
   /** "value": the affordable option (flat panels) — only used when the client wants a budget scheme or asks for panels */
   tier?: "value";
+  /** only for these spaces (e.g. 2×2 grid panels are for offices, never homes) */
+  onlyFor?: string[];
   /** generic items: why they are not a catalogue product */
   sourcing?: "custom" | "sourced";
 }

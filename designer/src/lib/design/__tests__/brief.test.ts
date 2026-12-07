@@ -169,3 +169,14 @@ describe("panels only for budget schemes (Neuhom rule)", () => {
     expect(generateDesign(p).fixtures.some((f) => isPanel(f.referenceId))).toBe(true);
   });
 });
+
+describe("2×2 panels are for offices only", () => {
+  it("an affordable home never gets 2×2 grid panels", () => {
+    for (const s of ["living_room", "bedroom", "kitchen", "dining_room"] as const) {
+      const p = project({ spaceType: s }, { length: { value: ft(20), unknown: false }, width: { value: ft(16), unknown: false } });
+      p.requirements = { ...defaultRequirements(s), vibe: "budget, panel lights please" };
+      p.requirements.brief = ruleBrief(p);
+      expect(generateDesign(p).fixtures.some((f) => f.referenceId?.startsWith("ce-cbp")), s).toBe(false);
+    }
+  });
+});
