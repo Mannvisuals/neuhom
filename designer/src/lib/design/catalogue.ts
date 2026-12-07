@@ -9,7 +9,8 @@
  * 15–60° beams on order (36° standard).
  *
  * The engine designs with these products directly, so quantities come from
- * real Neuhom outputs. Types the catalogue does not cover yet (indoor wall
+ * real Neuhom outputs. Beams: panels (incl. Stellar Softglow) 120°; all other
+ * fittings 36°; Axis, Pencil and tiltable series 15–60° on order. Types the catalogue does not cover yet (indoor wall
  * and bedside lights, chandeliers, decorative pendants) use generic sourced
  * items — see reference.ts.
  */
@@ -37,31 +38,43 @@ const c = (f: Cat): ReferenceFitting => f;
 
 export const CATALOGUE_FITTINGS: ReferenceFitting[] = [
   // ── General light: anti-glare downlights (homes, corridors, "ceilings people look up at") ──
-  c({ id: "ce-hcl-6", type: "recessed_downlight", label: "Havelux COB 6 W", lumens: 660, watts: 6, beamAngle: 60, mounting: "recessed", defaultLayer: "ambient",
+  c({ id: "ce-hcl-6", type: "recessed_downlight", label: "Havelux COB 6 W", lumens: 660, watts: 6, beamAngle: 36, mounting: "recessed", defaultLayer: "ambient",
     catalogue: { code: "CE-HCL-6", family: "Havelux COB downlight", page: 19, lumensSource: "catalogue", cutoutMm: "55", note: "Mirrored reflector: rose gold, champagne gold, white, matte white, chrome" } }),
-  c({ id: "ce-dpb-07", type: "recessed_downlight", label: "Deep COB 7 W", lumens: est(7), watts: 7, beamAngle: 60, mounting: "recessed", defaultLayer: "ambient",
-    catalogue: { code: "CE-DPB-07", family: "Deep COB downlight", page: 19, lumensSource: "estimated", cutoutMm: "65", heightMm: 74, note: "Honeycomb mesh available for anti-glare" } }),
+  c({ id: "ce-dpb-07", type: "recessed_downlight", label: "Deep COB 7 W", lumens: est(7), watts: 7, beamAngle: 36, mounting: "recessed", defaultLayer: "ambient",
+    catalogue: { code: "CE-DPB-07", family: "Deep COB downlight", page: 19, lumensSource: "estimated", cutoutMm: "65", heightMm: 74, note: "Honeycomb mesh available for anti-glare; 36° beam" } }),
+  // Sleek round panels used as slim downlights (120°): the small-output option
+  c({ id: "ce-slp-6r", type: "recessed_downlight", label: "Sleek round 6 W", lumens: 710, watts: 6, beamAngle: 120, mounting: "recessed", defaultLayer: "ambient",
+    catalogue: { code: "CE-SLP-6", family: "Sleek LED panel (round)", page: 30, lumensSource: "catalogue", cutoutMm: "100" } }),
+  c({ id: "ce-slp-12r", type: "recessed_downlight", label: "Sleek round 12 W", lumens: 1100, watts: 12, beamAngle: 120, mounting: "recessed", defaultLayer: "ambient",
+    catalogue: { code: "CE-SLP-12", family: "Sleek LED panel (round)", page: 30, lumensSource: "catalogue", cutoutMm: "127" } }),
   c({ id: "ce-ssl-12", type: "recessed_downlight", label: "Stellar Softglow 12 W", lumens: 1320, watts: 12, beamAngle: 120, mounting: "recessed", defaultLayer: "ambient",
     catalogue: { code: "CE-SSL-12", family: "Stellar Softglow anti-glare downlight", page: 31, lumensSource: "catalogue", cutoutMm: "75" } }),
   c({ id: "ce-ssl-18", type: "recessed_downlight", label: "Stellar Softglow 18 W", lumens: 1980, watts: 18, beamAngle: 120, mounting: "recessed", defaultLayer: "ambient",
     catalogue: { code: "CE-SSL-18", family: "Stellar Softglow anti-glare downlight", page: 31, lumensSource: "catalogue", cutoutMm: "95" } }),
 
   // ── Surface downlights (no false ceiling) ──
-  c({ id: "ce-cs-6", type: "surface_downlight", label: "Cylinder Surface 6 W", lumens: 660, watts: 6, beamAngle: 60, mounting: "surface", defaultLayer: "ambient",
+  c({ id: "ce-cs-6", type: "surface_downlight", label: "Cylinder Surface 6 W", lumens: 660, watts: 6, beamAngle: 36, mounting: "surface", defaultLayer: "ambient",
     catalogue: { code: "CE-CS-6", family: "Cylinder Surface", page: 24, lumensSource: "catalogue" } }),
-  c({ id: "ce-cs-12", type: "surface_downlight", label: "Cylinder Surface 12 W", lumens: 1320, watts: 12, beamAngle: 60, mounting: "surface", defaultLayer: "ambient",
+  c({ id: "ce-cs-12", type: "surface_downlight", label: "Cylinder Surface 12 W", lumens: 1320, watts: 12, beamAngle: 36, mounting: "surface", defaultLayer: "ambient",
     catalogue: { code: "CE-CS-12", family: "Cylinder Surface", page: 24, lumensSource: "catalogue" } }),
-  c({ id: "ce-cs-18", type: "surface_downlight", label: "Cylinder Surface 18 W", lumens: 1950, watts: 18, beamAngle: 60, mounting: "surface", defaultLayer: "ambient",
+  c({ id: "ce-cs-18", type: "surface_downlight", label: "Cylinder Surface 18 W", lumens: 1950, watts: 18, beamAngle: 36, mounting: "surface", defaultLayer: "ambient",
     catalogue: { code: "CE-CS-18", family: "Cylinder Surface", page: 24, lumensSource: "catalogue" } }),
 
+  c({ id: "ce-sulp-6", type: "surface_downlight", label: "Surface LED panel 6 W", lumens: 710, watts: 6, beamAngle: 120, mounting: "surface", defaultLayer: "ambient",
+    catalogue: { code: "CE-SULP-6", family: "Surface LED panel", page: 30, lumensSource: "catalogue", note: "Round or square, 102 mm" } }),
+  c({ id: "ce-sulp-12", type: "surface_downlight", label: "Surface LED panel 12 W", lumens: 1320, watts: 12, beamAngle: 120, mounting: "surface", defaultLayer: "ambient",
+    catalogue: { code: "CE-SULP-12", family: "Surface LED panel", page: 30, lumensSource: "catalogue", note: "Round or square, 153 mm" } }),
+  c({ id: "ce-sulp-18", type: "surface_downlight", label: "Surface LED panel 18 W", lumens: 1950, watts: 18, beamAngle: 120, mounting: "surface", defaultLayer: "ambient",
+    catalogue: { code: "CE-SULP-18", family: "Surface LED panel", page: 30, lumensSource: "catalogue", note: "Round or square, 203 mm" } }),
+
   // ── Panels ──
-  c({ id: "ce-slp-12", type: "panel", label: "Sleek panel 12 W", lumens: 1100, watts: 12, beamAngle: 110, mounting: "recessed", defaultLayer: "ambient",
+  c({ id: "ce-slp-12", type: "panel", label: "Sleek panel 12 W", lumens: 1100, watts: 12, beamAngle: 120, mounting: "recessed", defaultLayer: "ambient",
     catalogue: { code: "CE-SLP-12", family: "Sleek LED panel", page: 30, lumensSource: "catalogue", cutoutMm: "127" } }),
-  c({ id: "ce-slp-18", type: "panel", label: "Sleek panel 18 W", lumens: 1600, watts: 18, beamAngle: 110, mounting: "recessed", defaultLayer: "ambient",
+  c({ id: "ce-slp-18", type: "panel", label: "Sleek panel 18 W", lumens: 1600, watts: 18, beamAngle: 120, mounting: "recessed", defaultLayer: "ambient",
     catalogue: { code: "CE-SLP-18", family: "Sleek LED panel", page: 30, lumensSource: "catalogue", cutoutMm: "178" } }),
-  c({ id: "ce-slp-24", type: "panel", label: "Sleek panel 24 W", lumens: 2640, watts: 24, beamAngle: 110, mounting: "recessed", defaultLayer: "ambient",
+  c({ id: "ce-slp-24", type: "panel", label: "Sleek panel 24 W", lumens: 2640, watts: 24, beamAngle: 120, mounting: "recessed", defaultLayer: "ambient",
     catalogue: { code: "CE-SLP-24", family: "Sleek LED panel", page: 30, lumensSource: "catalogue", cutoutMm: "305" } }),
-  c({ id: "ce-cbp-36", type: "panel", label: "2×2 recessed panel 36 W (12×24 in)", lumens: 3960, watts: 36, beamAngle: 110, mounting: "recessed", defaultLayer: "ambient",
+  c({ id: "ce-cbp-36", type: "panel", label: "2×2 recessed panel 36 W (12×24 in)", lumens: 3960, watts: 36, beamAngle: 120, mounting: "recessed", defaultLayer: "ambient",
     catalogue: { code: "CE-CBP-36", family: "2×2 recessed panel", page: 34, lumensSource: "catalogue", note: "For grid ceilings" } }),
 
   // ── Accent: adjustable recessed spots ──

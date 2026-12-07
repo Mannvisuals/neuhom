@@ -119,7 +119,9 @@ export function calculateDensityAmbient(input: DensityInput, config: EngineConfi
   // lamps fill in), so fittings may sit further apart.
   // Kitchens need even light along every counter (uniformity ≥ 0.6): keep fittings closer.
   const spacingRelax = room.spaceType === "kitchen" ? 0.75 : brightness === "soft" ? 1.4 : 1;
-  const sMax = maxSpacing(hm, fixture.beamAngle, classifyDistribution(fixture, config), config) * spacingRelax;
+  const sMaxRaw = maxSpacing(hm, fixture.beamAngle, classifyDistribution(fixture, config), config) * spacingRelax;
+  // kitchens: never more than 1.8 m between ceiling lights, so every counter run is evenly lit
+  const sMax = room.spaceType === "kitchen" ? Math.min(sMaxRaw, 1.8) : sMaxRaw;
   if (spacingRelax !== 1) {
     log.add({ id: "spacing.relaxed", label: "Fitting spacing", value: `× ${spacingRelax}`, source: "neuhom_default", note: "Soft scheme: wider spacing allowed; light is meant to fall in pools, not evenly." });
   }
