@@ -114,7 +114,7 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
     Math.min(std.ambient.max, Math.max(std.ambient.min, std.ambient.target * DEFAULT_CONFIG.brightnessMultiplier[prefs.brightness])),
   );
   const candidates = prefs.ambientType === "linear_profile" ? [] : fittingsOfType(prefs.ambientType).filter(
-          (r) => (prefs.allowValue || r.tier !== "value") && (!r.onlyFor || r.onlyFor.includes(project.spaceType) || !!project.requirements.brief?.honoured?.includes("Panel lights")),
+          (r) => r.role !== "spot" && (prefs.allowValue || r.tier !== "value") && (!r.onlyFor || r.onlyFor.includes(project.spaceType) || !!project.requirements.brief?.honoured?.includes("Panel lights")),
         );
   if (project.spaceType === "bathroom" && candidates.some((r) => r.wetOk)) {
     // wet areas: front-closed fittings only (Havelux, Sunflower, Stellar COB)

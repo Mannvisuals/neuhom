@@ -147,3 +147,18 @@ describe("kitchen guard against a 'modern' AI look (galley feedback)", () => {
     for (const f of runs) expect(Math.hypot(f.x2! - f.x, f.y2! - f.y)).toBeGreaterThan(ft(14) * 0.5);
   });
 });
+
+describe("movable cylinder spots in the picture make it into the plan", () => {
+  it("a ceiling cylinder aimed at the back wall becomes a Movable Cylinder accent", () => {
+    const p: Project = { ...office(), spaceType: "kitchen" };
+    const d = generateDesign(p);
+    const r = renderReadingSchema.parse({ fittings: [
+      { kind: "recessed_downlight", at: [{ across: 0.3, depth: 0.3 }, { across: 0.7, depth: 0.3 }, { across: 0.3, depth: 0.7 }, { across: 0.7, depth: 0.7 }] },
+      { kind: "movable cylinder", at: [{ across: 0.5, depth: 0.08 }], aimedAt: "wall" },
+    ].map((g) => normaliseGroup(g)) });
+    const m = designFromRender(p, d, r)!;
+    const spot = m.fixtures.filter((f) => f.referenceId?.startsWith("ce-mc"));
+    expect(spot.length).toBe(1);
+    expect(spot[0]!.layer).toBe("accent");
+  });
+});

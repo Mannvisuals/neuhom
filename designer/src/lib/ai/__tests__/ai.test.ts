@@ -26,6 +26,7 @@ const reading = (over: Partial<RoomReading> = {}): RoomReading =>
     suggestions: [{ text: "Wash the painting with an adjustable spot", layer: "accent" }],
     layout: {
       frame: "photo",
+      longSide: "unsure",
       photo1Faces: "top",
       ceilingFan: "unsure",
       windows: ["left"],
@@ -94,7 +95,7 @@ describe("layout suggestions", () => {
   });
 
   it("skips layout when the AI couldn't tell orientation", () => {
-    const r = reading({ layout: { frame: "unknown", photo1Faces: "unsure", ceilingFan: "unsure", windows: [], entrance: "unsure", mainWall: { wall: "unsure", what: "" }, counterWalls: [], rows: [], zones: [] } });
+    const r = reading({ layout: { frame: "unknown", longSide: "unsure", photo1Faces: "unsure", ceilingFan: "unsure", windows: [], entrance: "unsure", mainWall: { wall: "unsure", what: "" }, counterWalls: [], rows: [], zones: [] } });
     expect(buildSuggestions(r, project()).some((x) => ["windows", "featureWall", "counterWalls", "zones"].includes(x.key))).toBe(false);
   });
 
@@ -166,6 +167,15 @@ describe("automatic application (one-step flow)", () => {
     expect(applied).toEqual(expect.arrayContaining(["windows", "counterWalls", "zones", "ceiling", "plan-1"]));
   });
 
+  it("turns the plan when the photo shows the room running away from the camera (galley)", async () => {
+    const { applyReadingAutomatically } = await import("../suggestions");
+    const p = project({ spaceType: "kitchen", space: { ...defaultSpace(), length: { value: 3.05, unknown: false, approx: true }, width: { value: 2.44, unknown: false, approx: true } } });
+    const r = reading({ layout: { ...reading().layout, frame: "photo", longSide: "top_to_bottom" }, floorPlan: { provided: false, rooms: [], notes: "" } });
+    const { project: next } = applyReadingAutomatically(p, r, brief);
+    expect(next.space.length.value).toBeCloseTo(2.44, 2);
+    expect(next.space.width.value).toBeCloseTo(3.05, 2);
+  });
+
   it("never overwrites sizes the user typed", async () => {
     const { applyReadingAutomatically } = await import("../suggestions");
     const p = project({ space: { ...defaultSpace(), length: { value: 4, unknown: false }, width: { value: 3, unknown: false } } });
@@ -190,7 +200,8 @@ describe("repairAnalysis", () => {
       walls: "white",
       features: [{ kind: "bed", description: "double bed", accentWorthy: true }, { kind: "wardrobe", description: "x", accentWorthy: false }],
       activities: ["reading", "sleeping"],
-      layout: { frame: "photo", windows: ["top"], mainWall: { wall: "left", what: "bed headboard" }, zones: [{ kind: "bed", wall: "left", description: "bed" }] },
+      layout: { frame: "photo",
+      longSide: "unsure", windows: ["top"], mainWall: { wall: "left", what: "bed headboard" }, zones: [{ kind: "bed", wall: "left", description: "bed" }] },
       existingLights: { description: "cove and downlights", ceilingPoints: "9" },
       brief: { headline: "Warm calm bedroom", concept: "warm_cosy", cct: "2700", brightness: "soft", ambient: "downlights", accent: "spots", accentTarget: "bed", cove: "yes", decorative: "none", extras: ["bedside"], budget: "standard", ceiling: "false_ceiling", rationale: ["Soft and warm"] },
     };

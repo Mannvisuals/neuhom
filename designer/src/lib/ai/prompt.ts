@@ -18,6 +18,7 @@ Rules:
   · If a floor plan is provided, use the drawing as shown (top of the drawing = top) and set frame "floor_plan".
   · Otherwise assume photo 1 was taken from the doorway: the wall facing the camera is "top", the wall on the camera's left is "left", on its right is "right", and the wall behind the camera (the entrance side) is "bottom". Set frame "photo".
   · If you cannot tell, set frame "unknown" and leave lists empty / use "unsure".
+  · longSide: which way the room is longer — "top_to_bottom" (in a photo: the room runs away from the camera, like a galley kitchen or corridor), "left_to_right" (wider than it is deep), "about_square", or "unsure". Judge the shape only; never estimate sizes.
   · photo1Faces: the wall the camera is facing in room photo 1, in the same frame — always "top" with frame "photo"; with a floor plan, work out which wall of the drawing photo 1 looks at (use windows, doors and furniture to match); "unsure" if there is no room photo or you cannot tell.
   · windows: every wall with a window. entrance: the door's wall.
   · ceilingFan: "yes" if a ceiling fan or a fan hook/point is visible, "no" if the ceiling is clearly visible without one, else "unsure".

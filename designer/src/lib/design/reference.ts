@@ -31,7 +31,7 @@ export interface ReferenceFitting {
   /** front-closed: suitable for bathrooms and wet areas */
   wetOk?: boolean;
   /** special-purpose optic, used only for that job (e.g. "wallwash") */
-  role?: "wallwash";
+  role?: "wallwash" | "spot";
   /** generic items: why they are not a catalogue product */
   sourcing?: "custom" | "sourced";
 }

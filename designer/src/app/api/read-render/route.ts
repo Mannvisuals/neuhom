@@ -32,7 +32,7 @@ Give positions as fractions of the ROOM's floor plan, not of the image: "across"
 Reply with only one JSON object:
 {"fittings": [{"kind": one of ${RENDER_KINDS.map((k) => `"${k}"`).join(", ")}, "at": [{"across": 0-1, "depth": 0-1}, ...one per fitting], "runs": [{"from": {"across","depth"}, "to": {"across","depth"}}, ...one per linear run or track], "aimedAt": "none"|"wall"|"desks"|"shelves"|"table"|"artwork"}]}
 - One entry per kind. Point fittings (downlights, spots, pendants, chandeliers, wall lights) go in "at", one item per fitting. Linear lights, suspended linears, LED strips and tracks go in "runs", one item per run, from one end to the other.
-- suspended_linear = linear lights hanging on cables; linear_profile = linear lights flush in or on the ceiling; track_spot = spots on a visible track (give the track as a run, and each spot head in "at" if you can count them); cove = hidden glow around the ceiling edge (no positions needed).
+- suspended_linear = linear lights hanging on cables; linear_profile = linear lights flush in or on the ceiling; surface_spot = a cylinder spotlight mounted on the ceiling surface and aimed at a wall, picture or object (not recessed, no track); track_spot = spots on a visible track (give the track as a run, and each spot head in "at" if you can count them); cove = hidden glow around the ceiling edge (no positions needed).
 - Count carefully. Do not invent fittings that are not visible.`;
 
 export async function POST(req: Request) {

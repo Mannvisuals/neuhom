@@ -22,7 +22,7 @@ export const sceneSchema = z.object({
   groups: z
     .array(
       z.object({
-        kind: z.enum(["recessed_downlights", "surface_downlights", "panels", "cob_spots", "wall_washers", "track_spots", "linear_profiles", "suspended_linears", "cove", "under_cabinet_strip", "shelf_strip", "led_strip", "pendants", "chandelier", "wall_lights", "decorative"]),
+        kind: z.enum(["recessed_downlights", "surface_downlights", "surface_spots", "panels", "cob_spots", "wall_washers", "track_spots", "linear_profiles", "suspended_linears", "cove", "under_cabinet_strip", "shelf_strip", "led_strip", "pendants", "chandelier", "wall_lights", "decorative"]),
         count: z.number().int().min(1).max(200),
         where,
         target: z.enum(["none", "shelves", "artwork", "tv", "bed", "dining_table", "counter", "mirror", "feature_wall", "desks", "tables"]),
@@ -64,7 +64,7 @@ function kindOf(f: PlacedFixture, p: Project): Scene["groups"][number]["kind"] |
     case "recessed_downlight":
       return "recessed_downlights";
     case "surface_downlight":
-      return "surface_downlights";
+      return f.layer === "accent" ? "surface_spots" : "surface_downlights";
     case "panel":
       return "panels";
     case "cob_spot":
@@ -138,7 +138,8 @@ export function buildScene(p: Project, design: Design): Scene {
         add({ kind: "recessed_downlights", count: 1, where: "ceiling_grid", target: "none" });
         break;
       case "surface_downlight":
-        add({ kind: "surface_downlights", count: 1, where: "ceiling_grid", target: "none" });
+        if (f.layer === "accent") add({ kind: "surface_spots", count: 1, where: wall, target: "feature_wall" });
+        else add({ kind: "surface_downlights", count: 1, where: "ceiling_grid", target: "none" });
         break;
       case "panel":
         add({ kind: "panels", count: 1, where: "ceiling_grid", target: "none" });
@@ -258,6 +259,7 @@ const NOUN: Record<Scene["groups"][number]["kind"], [string, string]> = {
   recessed_downlights: ["small round recessed LED downlight", "small round recessed LED downlights"],
   surface_downlights: ["round surface-mounted LED downlight", "round surface-mounted LED downlights"],
   panels: ["square flat LED panel", "square flat LED panels"],
+  surface_spots: ["small ceiling-mounted cylinder spotlight, tilted toward the wall", "small ceiling-mounted cylinder spotlights, tilted toward the wall"],
   cob_spots: ["small recessed adjustable spotlight", "small recessed adjustable spotlights"],
   wall_washers: ["small recessed wall-washer downlight casting an even wash down the wall (no bright scallops)", "small recessed wall-washer downlights casting one even wash down the wall (no bright scallops)"],
   track_spots: ["black track spotlight on a ceiling track", "black track spotlights on a ceiling track"],

@@ -85,6 +85,12 @@ export const CATALOGUE_FITTINGS: ReferenceFitting[] = [
   c({ id: "ce-sulp-18", type: "surface_downlight", label: "Surface LED panel 18 W", lumens: 1950, watts: 18, beamAngle: 120, mounting: "surface",  defaultLayer: "ambient", tier: "value",
     catalogue: { code: "CE-SULP-18", family: "Surface LED panel", page: 30, lumensSource: "catalogue", note: "Round or square, 203 mm" } }),
 
+  // Movable Cylinder: surface spot on a rotating base, for accenting art and walls from the ceiling
+  c({ id: "ce-mc-6", type: "surface_downlight", label: "Movable Cylinder 6 W", lumens: 660, watts: 6, beamAngle: 36, mounting: "surface", defaultLayer: "accent", role: "spot",
+    catalogue: { code: "CE-MC-6", family: "Movable Cylinder (surface spot)", page: 24, lumensSource: "catalogue", note: "Tilts and rotates; gunmetal or rose-gold reflector" } }),
+  c({ id: "ce-mc-12", type: "surface_downlight", label: "Movable Cylinder 12 W", lumens: 1320, watts: 12, beamAngle: 36, mounting: "surface", defaultLayer: "accent", role: "spot",
+    catalogue: { code: "CE-MC-12", family: "Movable Cylinder (surface spot)", page: 24, lumensSource: "catalogue", note: "Tilts and rotates; gunmetal or rose-gold reflector" } }),
+
   // ── Panels ──
   c({ id: "ce-slp-12", type: "panel", label: "Sleek panel 12 W", lumens: 1100, watts: 12, beamAngle: 120, mounting: "recessed",  defaultLayer: "ambient", tier: "value",
     catalogue: { code: "CE-SLP-12", family: "Sleek LED panel", page: 30, lumensSource: "catalogue", cutoutMm: "127" } }),

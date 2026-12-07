@@ -254,6 +254,20 @@ export function applyReadingAutomatically(p: Project, r: RoomReading, brief: Des
   const faces = r.layout.frame === "photo" ? "top" : r.layout.frame === "floor_plan" && r.layout.photo1Faces !== "unsure" ? r.layout.photo1Faces : undefined;
   if (faces && next.space.photoFacing !== faces) next = { ...next, space: { ...next.space, photoFacing: faces } };
 
+  // the room's shape: if it runs the other way to the sizes entered, turn the plan (swap length and width)
+  const ls = r.layout.longSide;
+  const lenV = next.space.length.value;
+  const widV = next.space.width.value;
+  if ((r.layout.frame === "photo" || r.layout.frame === "floor_plan") && lenV && widV && (ls === "left_to_right" || ls === "top_to_bottom")) {
+    // with a photo, "top_to_bottom" is along the wall the camera faces → the plan's y axis when the camera faces top/bottom
+    const facing = next.space.photoFacing ?? "top";
+    const yIsAway = facing === "top" || facing === "bottom";
+    const longAlongY = ls === "top_to_bottom" ? (r.layout.frame === "photo" ? yIsAway : true) : r.layout.frame === "photo" ? !yIsAway : false;
+    if ((longAlongY && lenV > widV) || (!longAlongY && widV > lenV)) {
+      next = mark({ ...next, space: { ...next.space, length: next.space.width, width: next.space.length } }, "shape");
+    }
+  }
+
   // the ceiling to design for: the brief accounts for a planned false ceiling
   if (brief.ceiling !== "unsure" && brief.ceiling !== next.space.ceilingType) {
     next = mark({ ...next, space: { ...next.space, ceilingType: brief.ceiling } }, "ceiling");

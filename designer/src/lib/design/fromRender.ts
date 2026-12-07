@@ -26,6 +26,7 @@ export const RENDER_KINDS = [
   "panel",
   "cob_spot",
   "track_spot",
+  "surface_spot",
   "linear_profile",
   "suspended_linear",
   "pendant",
@@ -77,6 +78,7 @@ const TYPE: Record<(typeof RENDER_KINDS)[number], { type: FixtureType; layer: La
   suspended_linear: { type: "linear_profile", layer: "ambient", mounting: "suspended" },
   cob_spot: { type: "cob_spot", layer: "accent" },
   track_spot: { type: "track_spot", layer: "accent" },
+  surface_spot: { type: "surface_downlight", layer: "accent" },
   pendant: { type: "pendant", layer: "decorative" },
   chandelier: { type: "chandelier", layer: "decorative" },
   wall_light: { type: "wall_light", layer: "task" },
@@ -148,7 +150,7 @@ export function designFromRender(p: Project, current: Design, reading: RenderRea
       }
       continue;
     }
-    const refs = fittingsOfType(t.type, t.mounting);
+    const refs = fittingsOfType(t.type, t.mounting).filter((r) => (f.kind === "surface_spot" ? r.role === "spot" : r.role !== "spot"));
     if (!refs.length) continue;
 
     if (f.kind.includes("linear") || (f.kind === "led_strip" && f.runs.length)) {
@@ -236,7 +238,7 @@ export function designFromRender(p: Project, current: Design, reading: RenderRea
 
 /** Accept near-miss answers: "hanging linear", "Downlights", "45" for 45 %, numbers as text. */
 const KIND_ALIASES: Record<string, (typeof RENDER_KINDS)[number]> = {
-  hanging_linear: "suspended_linear", suspended_linears: "suspended_linear", pendant_linear: "suspended_linear", linear_pendant: "suspended_linear",
+  hanging_linear: "suspended_linear", movable_cylinder: "surface_spot", cylinder_spot: "surface_spot", surface_spotlight: "surface_spot", spot_cylinder: "surface_spot", suspended_linears: "suspended_linear", pendant_linear: "suspended_linear", linear_pendant: "suspended_linear",
   downlight: "recessed_downlight", downlights: "recessed_downlight", recessed_downlights: "recessed_downlight", spot: "cob_spot", spotlight: "cob_spot", spots: "cob_spot",
   track: "track_spot", track_light: "track_spot", track_lights: "track_spot", track_spots: "track_spot", strip: "led_strip", led_strips: "led_strip",
   linear: "linear_profile", linear_profiles: "linear_profile", panels: "panel", pendants: "pendant", wall_lights: "wall_light", cove_light: "cove", cove_lighting: "cove",

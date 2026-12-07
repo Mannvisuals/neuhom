@@ -54,6 +54,8 @@ export const roomReadingSchema = z.object({
    */
   layout: z.object({
     frame: z.enum(["floor_plan", "photo", "unknown"]),
+    /** which way the room is longer, in this frame: "top_to_bottom" = away from the camera in a photo */
+    longSide: z.enum(["left_to_right", "top_to_bottom", "about_square", "unsure"]),
     /** is there a ceiling fan (or a fan point) in the room? */
     ceilingFan: z.enum(["yes", "no", "unsure"]),
     /** the wall (in this frame) that the camera faces in room photo 1 */
