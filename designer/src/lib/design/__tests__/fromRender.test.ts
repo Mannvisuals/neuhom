@@ -162,3 +162,14 @@ describe("movable cylinder spots in the picture make it into the plan", () => {
     expect(spot[0]!.layer).toBe("accent");
   });
 });
+
+describe("the ceiling above the camera isn't in the photo", () => {
+  it("keeps the plan's lights near the camera when the picture shows lights only further back", () => {
+    const p: Project = { ...office(), spaceType: "kitchen", space: { ...defaultSpace(), counterWalls: ["left", "right"], length: { value: ft(8), unknown: false }, width: { value: ft(14), unknown: false }, ceilingHeight: { value: ft(10), unknown: false } } };
+    const d = generateDesign(p);
+    const r = renderReadingSchema.parse({ fittings: [{ kind: "recessed_downlight", at: [{ across: 0.3, depth: 0.2 }, { across: 0.7, depth: 0.2 }, { across: 0.3, depth: 0.5 }, { across: 0.7, depth: 0.5 }] }] });
+    const m = designFromRender(p, d, r)!;
+    const ys = m.fixtures.filter((f) => f.layer === "ambient").map((f) => f.y / ft(14));
+    expect(Math.max(...ys)).toBeGreaterThan(0.6); // something lights the end near the camera
+  });
+});

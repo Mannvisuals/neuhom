@@ -204,6 +204,20 @@ export function designFromRender(p: Project, current: Design, reading: RenderRea
   let kept = drafts.filter((d) => !(d.type === "led_strip" && (planTask.some((t) => t.type === "led_strip") || planStrips.length)));
   kept = [...kept.filter((d) => d.layer !== "task"), ...planTask.map(strip), ...planStrips.map(strip)];
 
+  // A photo can't see the ceiling above and just in front of the camera. Where the
+  // picture shows no general light in that hidden near zone, the plan's own lights
+  // for that zone are kept, so the end of the room nearest the camera isn't left dark.
+  const depthOf = (pt: { x: number; y: number }) => (facing === "top" ? pt.y / W : facing === "bottom" ? 1 - pt.y / W : facing === "left" ? pt.x / L : 1 - pt.x / L);
+  const NEAR = 0.6;
+  const pictureAmb = kept.filter((d) => d.layer === "ambient" && d.type !== "cove");
+  if (pictureAmb.length && !pictureAmb.some((d) => depthOf(d) > NEAR)) {
+    const sameFamily = (f: PlacedFixture) => f.layer === "ambient" && f.type !== "cove" && f.x2 === undefined;
+    const nearPlan = current.fixtures.filter((f) => sameFamily(f) && depthOf(f) > NEAR);
+    // match the picture's fitting where possible, so one product is used for general light
+    const model = pictureAmb.find((d) => d.x2 === undefined);
+    kept.push(...nearPlan.map((f) => (model ? { ...strip(f), lumens: model.lumens, watts: model.watts, beamAngle: model.beamAngle, referenceId: model.referenceId, type: model.type, mounting: model.mounting } : strip(f))));
+  }
+
   // General light must still light the whole room to the standard. If the picture's
   // downlights leave part of the room dark, or can't reach the standard, use the plan's.
   const amb = kept.filter((d) => d.layer === "ambient" && d.type !== "cove");
@@ -213,7 +227,8 @@ export function designFromRender(p: Project, current: Design, reading: RenderRea
     for (let y = 0.4; y <= W - 0.4; y += 0.4) darkest = Math.max(darkest, pts.length ? Math.min(...pts.map((p2) => Math.hypot(p2.x - x, p2.y - y))) : Infinity);
   const lumensOf = (d: Draft) => d.lumens * (d.x2 !== undefined ? Math.hypot(d.x2 - d.x, d.y2! - d.y) : 1);
   const density = amb.reduce((s, d) => s + lumensOf(d), 0) / areaSqFt / adj;
-  const reach = Math.max(1.8, Math.min(2.6, room.ceilingHeight - 0.75));
+  // kitchens need even light along every counter: a tighter limit
+  const reach = p.spaceType === "kitchen" ? 1.2 : Math.max(1.8, Math.min(2.6, room.ceilingHeight - 0.75));
   if (darkest > reach || density < range.min * 0.9) {
     kept = [...kept.filter((d) => !(d.layer === "ambient" && d.type !== "cove")), ...current.fixtures.filter((f) => f.layer === "ambient" && f.type !== "cove").map(strip)];
   }
