@@ -376,7 +376,7 @@ export function promptFromScene(s: Scene): string {
       g.kind === "suspended_linears"
         ? `${g.dropCm ? `, hanging about ${g.dropCm} cm below the ceiling` : ""}${g.target === "desks" || g.target === "tables" ? `, one directly above each row of ${g.target}, running along the length of the ${g.target}` : ""}. They are not recessed into the ceiling and not flush with it`
         : "";
-    const aim = g.kind === "suspended_linears" ? "" : g.kind === "sconces" && g.target === "bedside" ? ", beside the bed, glowing softly (not a reading light)" : g.target !== "none" && g.target !== "counter" && g.kind !== "shelf_strip" ? `, aimed to light ${TARGET[g.target]}` : g.target === "counter" ? ", lighting the worktop below" : "";
+    const aim = g.kind === "suspended_linears" ? "" : g.kind === "sconces" && g.target === "bedside" ? `, ${g.count > 1 ? "one on each side of the headboard" : "beside the bed"}, glowing softly (not a reading light)` : g.kind === "reading_lights" && g.target === "bedside" ? `, ${g.count > 1 ? "one on each side of the headboard, just outside it" : "beside the headboard"}, each aimed down at the pillow and book on its own side — not at the wall above the bed` : g.target !== "none" && g.target !== "counter" && g.kind !== "shelf_strip" ? `, aimed to light ${TARGET[g.target]}` : g.target === "counter" ? ", lighting the worktop below" : "";
     const glow = g.kind === "cove" ? ", washing the ceiling with a soft even glow" : "";
     // accent rows along a wall: nothing else on the ceiling right next to them
     const wallRow = ["cob_spots", "wall_washers", "track_spots", "surface_spots"].includes(g.kind) && /_wall$/.test(g.where);
