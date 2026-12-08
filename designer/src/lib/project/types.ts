@@ -186,6 +186,8 @@ export interface RenderRecord {
   concept: string;
   createdAt: number;
   model: string;
+  /** quality check of this picture against the plan (never changes the plan) */
+  check?: import("@/lib/visual/check").PictureCheck;
 }
 
 export interface ProjectSummary {

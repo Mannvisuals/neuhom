@@ -17,7 +17,7 @@ function resolveDimension(
     log.add({
       id: `dimension.${name}`,
       label,
-      value: fallback,
+      value: Math.round(fallback * 100) / 100,
       unit: "m",
       source: "neuhom_default",
       note: "Not provided — a typical size for this space type was used. Enter a measurement for a reliable result.",
@@ -28,7 +28,8 @@ function resolveDimension(
     log.add({
       id: `dimension.${name}`,
       label,
-      value: dim.value,
+      // shown to the centimetre: more digits would suggest precision we don't have
+      value: Math.round(dim.value * 100) / 100,
       unit: "m",
       source: "photo_estimate",
       note: "Estimated from a photograph. This is not a measurement and the result is preliminary.",
@@ -37,7 +38,8 @@ function resolveDimension(
     log.add({
       id: `dimension.${name}`,
       label,
-      value: dim.value,
+      // shown to the centimetre: more digits would suggest precision we don't have
+      value: Math.round(dim.value * 100) / 100,
       unit: "m",
       source: "user_estimate",
       note: "Approximate value entered by the user.",

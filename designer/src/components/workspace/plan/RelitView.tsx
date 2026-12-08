@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, RefreshCw, Sparkles, TriangleAlert, Wand2 } from "lucide-react";
+import { Loader2, RefreshCw, ScanSearch, Sparkles, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/primitives";
 import type { Design } from "@/lib/design/types";
 import { useWorkspace } from "@/lib/project/store";
 import type { AssetMeta } from "@/lib/project/types";
 import { useAssetUrl } from "@/lib/project/useAssetUrl";
-import { createRender, matchPlanToRender, renderFor, visualiseAvailable } from "@/lib/visual/client";
-import { buildScene, sceneKey } from "@/lib/visual/scene";
+import { checkRenderAgainstPlan, createRender, renderFor, visualiseAvailable } from "@/lib/visual/client";
+import type { PictureCheck } from "@/lib/visual/check";
 import { BeforeAfter } from "./BeforeAfter";
 
 /**
@@ -21,10 +21,8 @@ export function RelitView({ design, photos, auto = true }: { design: Design; pho
   const [photoId, setPhotoId] = useState(photos[0]!.id);
   const [available, setAvailable] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
-  const [matching, setMatching] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const setDesign = useWorkspace((s) => s.setDesign);
-  const saveVersion = useWorkspace((s) => s.saveVersion);
   const [error, setError] = useState<string | null>(null);
   const tried = useRef(new Set<string>());
 
@@ -47,40 +45,32 @@ export function RelitView({ design, photos, auto = true }: { design: Design; pho
       setError(res.message);
       return;
     }
-    // make the plan follow the picture; a customised plan is kept in Versions first
-    let record = res.record;
-    setMatching(true);
-    const m = await matchPlanToRender(p, design, photoId, res.record.assetId);
-    setMatching(false);
-    if (m.ok) record = { ...record, key: sceneKey(buildScene(p, m.design)) };
-    else setNotice(`The plan wasn't changed: ${m.reason}. Tap "Match plan to this picture" to try again.`);
+    // quality check against the plan — reported, never applied
+    setChecking(true);
+    const c = await checkRenderAgainstPlan(p, design, photoId, res.record.assetId);
+    setChecking(false);
+    const record = c.ok ? { ...res.record, check: c.check } : res.record;
+    if (!c.ok) setNotice(`The picture couldn't be checked against the plan: ${c.reason}.`);
     setBusy(false);
     update((x) => ({
       ...x,
       renders: [...(x.renders ?? []).filter((r) => !res.prune.includes(r.assetId) && !(force && r.key === res.record.key && r.sourceAssetId === photoId)), record],
     }));
-    if (m.ok) {
-      if (design.edited) saveVersion("Customised plan (before matching the picture)");
-      setDesign(m.design, "Plan matched to the picture");
-    }
   }
 
-  async function matchNow() {
+  async function checkNow() {
     if (!record || busy) return;
     setBusy(true);
-    setMatching(true);
+    setChecking(true);
     setNotice(null);
-    const m = await matchPlanToRender(p, design, photoId, record.assetId);
-    setMatching(false);
+    const c = await checkRenderAgainstPlan(p, design, photoId, record.assetId);
+    setChecking(false);
     setBusy(false);
-    if (!m.ok) {
-      setNotice(`The plan wasn't changed: ${m.reason}.`);
+    if (!c.ok) {
+      setNotice(`The picture couldn't be checked: ${c.reason}.`);
       return;
     }
-    if (design.edited) saveVersion("Customised plan (before matching the picture)");
-    const rec = { ...record, key: sceneKey(buildScene(p, m.design)) };
-    update((x) => ({ ...x, renders: [...(x.renders ?? []).filter((r) => r.id !== record.id), rec] }));
-    setDesign(m.design, "Plan matched to the picture");
+    update((x) => ({ ...x, renders: (x.renders ?? []).map((r) => (r.id === record.id ? { ...r, check: c.check } : r)) }));
   }
 
   // first view of a design with this photo: create its visual automatically
@@ -116,8 +106,8 @@ export function RelitView({ design, photos, auto = true }: { design: Design; pho
               {busy || available === null ? (
                 <>
                   <Loader2 className="h-5 w-5 animate-spin text-brass" />
-                  <div className="text-[14px] font-semibold">{matching ? "Matching the plan to the picture…" : "Lighting up your room…"}</div>
-                  <p className="text-[12.5px] text-muted">{matching ? "Reading where each light sits in the picture, then sizing every fitting with the Neuhom standard." : "Creating a picture of your space with this design. About 20–40 seconds."}</p>
+                  <div className="text-[14px] font-semibold">{checking ? "Checking the picture against the plan…" : "Lighting up your room…"}</div>
+                  <p className="text-[12.5px] text-muted">{checking ? "Counting the lights in the picture and comparing them with the fitting list. The plan itself doesn't change." : "Creating a picture of your space with this design. About 20–40 seconds."}</p>
                 </>
               ) : error ? (
                 <>
@@ -139,14 +129,13 @@ export function RelitView({ design, photos, auto = true }: { design: Design; pho
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2.5 print:hidden">
         <p className="text-[12px] leading-snug text-muted">
-          {design.matchedRender && record?.assetId === design.matchedRender
-            ? "The plan and fitting list follow this picture: same lights, same places. Light output is sized by the Neuhom standard."
-            : "Concept visual: shows the mood. Light positions are approximate — the fitting list is the specification."}
+          Concept visual of the plan. The plan and fitting list are the specification; the picture never changes them.
         </p>
         {notice && <p className="w-full text-[12.5px] text-warn">{notice}</p>}
-        {record && design.matchedRender !== record.assetId && !busy && (
-          <Button size="sm" onClick={matchNow} icon={<Wand2 className="h-3.5 w-3.5" />}>
-            Match plan to this picture
+        {record?.check && <PictureCheckView check={record.check} />}
+        {record && !record.check && !busy && (
+          <Button size="sm" onClick={checkNow} icon={<ScanSearch className="h-3.5 w-3.5" />}>
+            Check picture against plan
           </Button>
         )}
         <div className="flex items-center gap-2">
@@ -171,6 +160,24 @@ export function RelitView({ design, photos, auto = true }: { design: Design; pho
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** What the picture shows compared with the plan, family by family. */
+function PictureCheckView({ check }: { check: PictureCheck }) {
+  const off = check.items.filter((i) => i.status !== "match");
+  return (
+    <div className="w-full rounded-md border border-line bg-paper px-3 py-2.5 text-[12.5px]">
+      <div className="mb-1 font-medium">{check.consistent ? "Picture matches the plan" : "Picture check: differences from the plan"}</div>
+      <ul className="flex flex-col gap-0.5 text-ink-2">
+        {(off.length ? off : check.items).map((i) => (
+          <li key={i.family} className="flex gap-2">
+            <span className={i.status === "match" ? "text-ok" : i.status === "not_in_plan" || i.status === "more" ? "text-warn" : "text-muted"}>{i.status === "match" ? "✓" : "!"}</span>
+            <span>{i.note}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

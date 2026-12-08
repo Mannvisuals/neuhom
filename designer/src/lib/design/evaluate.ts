@@ -58,6 +58,20 @@ export interface DesignMetrics {
     adjustment: number;
     state: "low" | "ok" | "high";
   };
+  /** inputs behind the headline numbers, shown in the report (estimates, not a photometric simulation) */
+  calc: {
+    areaM2: number;
+    sizesEstimated: boolean;
+    maintenanceFactor: number;
+    /** rated lumens of the general-light fittings (incl. cove) */
+    ambientLumens: number;
+    /** lumens reaching the work surface after utilisation and maintenance factors */
+    deliveredLumens: number;
+    dailyHours: number;
+    tariffPerKWh: number;
+    byLayer: { layer: Layer; watts: number; hoursPerDay: number; kWhPerYear: number }[];
+    coveWatts: number;
+  };
   /** which check decides "too dim / too bright": the design's sizing method */
   method: "density" | "lux";
   /** state from the design's method — use this for the headline verdict */
@@ -176,11 +190,20 @@ export function evaluateDesign(project: Project, design: Design): DesignMetrics 
     if (isLinear(f)) linearM += fixtureLength(f);
     else counts[f.layer] += 1;
   }
+  // operating hours per layer: general and task light for the room's daily use; accent and decorative ~60% of it
+  const hoursFor = (layer: Layer) => (layer === "decorative" || layer === "accent" ? std.dailyHours * 0.6 : std.dailyHours);
   const energy = energySummary(
-    design.fixtures.map((f) => ({ quantity: 1, watts: fixtureWatts(f), dailyHours: f.layer === "decorative" || f.layer === "accent" ? std.dailyHours * 0.6 : std.dailyHours })),
+    design.fixtures.map((f) => ({ quantity: 1, watts: fixtureWatts(f), dailyHours: hoursFor(f.layer) })),
     room.area,
     cfg,
   );
+  // transparent breakdown: what each layer draws and uses in a year (all at full output, no dimming)
+  const byLayer = (["ambient", "task", "accent", "decorative"] as Layer[]).map((layer) => {
+    const w = design.fixtures.filter((f) => f.layer === layer).reduce((s, f) => s + fixtureWatts(f), 0);
+    const h = hoursFor(layer);
+    return { layer, watts: Math.round(w * 10) / 10, hoursPerDay: Math.round(h * 10) / 10, kWhPerYear: Math.round((w * h * 365) / 100) / 10 };
+  });
+  const coveW = design.fixtures.filter((f) => f.type === "cove").reduce((s, f) => s + fixtureWatts(f), 0);
 
   log.add({
     id: "standard.density",
@@ -210,6 +233,17 @@ export function evaluateDesign(project: Project, design: Design): DesignMetrics 
   return {
     room,
     ambient: { achievedLux, targetLux, min: std.ambient.min, max: std.ambient.max, state, fromCoveLux },
+    calc: {
+      areaM2: Math.round(room.area * 100) / 100,
+      sizesEstimated: !([project.space.length, project.space.width].every((d) => d.value !== null && !d.unknown && !d.approx)),
+      maintenanceFactor: mf,
+      ambientLumens: Math.round(design.fixtures.filter((f) => f.layer === "ambient").reduce((s, f) => s + fixtureLumens(f), 0)),
+      deliveredLumens: Math.round((directLm + coveLm) * mf),
+      dailyHours: std.dailyHours,
+      tariffPerKWh: cfg.energy.tariffPerKWh,
+      byLayer,
+      coveWatts: Math.round(coveW * 10) / 10,
+    },
     density: {
       achieved: Math.round(achievedDensity * 10) / 10,
       effective: Math.round(effective * 10) / 10,

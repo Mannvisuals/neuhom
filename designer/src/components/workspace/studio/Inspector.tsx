@@ -64,6 +64,8 @@ export function Inspector({
         </IconButton>
       </div>
 
+      {f.intent && <WhyThisLight intent={f.intent} group={f.group} />}
+
       <div className="flex flex-col gap-5 p-5">
         <Field label="Layer">
           <Segmented
@@ -231,5 +233,54 @@ export function Inspector({
         </Button>
       </div>
     </div>
+  );
+}
+
+const CONFIDENCE: Record<NonNullable<PlacedFixture["intent"]>["confidence"], { label: string; note: string; cls: string }> = {
+  high: { label: "High confidence", note: "based on sizes and objects you confirmed", cls: "bg-ok-soft text-ok" },
+  medium: { label: "Medium confidence", note: "based on estimated sizes or objects read from your photo", cls: "bg-brass-soft text-brass-ink" },
+  low: { label: "Low confidence", note: "based on an assumption — check on site", cls: "bg-warn-soft text-warn" },
+};
+
+/** The plan's reasoning for this fixture: purpose, target, zone, why here, and how sure the plan is. */
+function WhyThisLight({ intent, group }: { intent: NonNullable<PlacedFixture["intent"]>; group?: string }) {
+  const c = CONFIDENCE[intent.confidence];
+  const groupLabel = group ? (group.startsWith("task:") ? `Task — ${group.slice(5).replace(/-/g, " ")}` : { ambient: "General light", cove: "Cove", accent: "Accent", decorative: "Decorative" }[group] ?? group) : undefined;
+  return (
+    <section className="flex flex-col gap-2 border-b border-line bg-paper px-5 py-4" aria-label="Why this light">
+      <div className="flex items-center justify-between gap-2">
+        <span className="eyebrow">Why this light</span>
+        <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${c.cls}`} title={c.note}>
+          {c.label}
+        </span>
+      </div>
+      <div className="text-[13.5px] font-medium leading-snug">{intent.purpose}</div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12.5px]">
+        <dt className="text-muted">Lights</dt>
+        <dd>{intent.target}</dd>
+        {intent.zone && (
+          <>
+            <dt className="text-muted">Zone</dt>
+            <dd>{intent.zone}</dd>
+          </>
+        )}
+        {groupLabel && (
+          <>
+            <dt className="text-muted">Switch</dt>
+            <dd>{groupLabel}</dd>
+          </>
+        )}
+      </dl>
+      <p className="text-[12.5px] leading-snug text-ink-2">{intent.rationale}</p>
+      {intent.basis.length > 0 && (
+        <ul className="flex flex-col gap-0.5 text-[12px] text-muted">
+          {intent.basis.map((b) => (
+            <li key={b}>· {b}</li>
+          ))}
+        </ul>
+      )}
+      {intent.adjusted && <p className="text-[12px] text-brass-ink">You moved or changed this light after the plan placed it.</p>}
+      <p className="text-[11.5px] text-muted">{c.note}.</p>
+    </section>
   );
 }

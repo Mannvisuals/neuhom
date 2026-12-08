@@ -7,7 +7,7 @@ import type { Project, RenderRecord } from "@/lib/project/types";
 import { buildScene, sceneKey } from "./scene";
 import type { VisualiseResponse } from "@/app/api/visualise/route";
 import type { ReadRenderResponse } from "@/app/api/read-render/route";
-import { designFromRender } from "@/lib/design/fromRender";
+import { comparePictureWithPlan, type PictureCheck } from "./check";
 import { resolveProjectRoom } from "@/lib/design/room";
 
 const MAX_EDGE = 1280;
@@ -92,11 +92,10 @@ export async function createRender(
 }
 
 /**
- * Read where the new lights are in a relit picture and build a plan that
- * follows it. Returns null when the reading isn't available or usable; the
- * current plan is then kept.
+ * Quality control: read which lights a relit picture shows and compare them
+ * with the plan. Returns a report; the plan is never changed.
  */
-export async function matchPlanToRender(p: Project, design: Design, sourceAssetId: string, renderAssetId: string): Promise<{ ok: true; design: Design } | { ok: false; reason: string }> {
+export async function checkRenderAgainstPlan(p: Project, design: Design, sourceAssetId: string, renderAssetId: string): Promise<{ ok: true; check: PictureCheck } | { ok: false; reason: string }> {
   const [before, after] = await Promise.all([repository.getAsset(sourceAssetId), repository.getAsset(renderAssetId)]);
   if (!before || !after) return { ok: false, reason: "the pictures couldn't be found in this browser" };
   const [b, a] = await Promise.all([shrinkWithSize(before, 1024), shrinkWithSize(after, 1024)]);
@@ -118,8 +117,7 @@ export async function matchPlanToRender(p: Project, design: Design, sourceAssetI
       return { ok: false, reason: res.status === 504 ? "reading the picture took too long" : `the reading service returned an error (${res.status})` };
     }
     if (!json.ok) return { ok: false, reason: json.message };
-    const next = designFromRender(p, design, json.reading);
-    return next ? { ok: true, design: { ...next, matchedRender: renderAssetId } } : { ok: false, reason: "no general or accent lights were found in the picture" };
+    return { ok: true, check: comparePictureWithPlan(design, json.reading) };
   } catch {
     return { ok: false, reason: "couldn't reach the reading service" };
   }

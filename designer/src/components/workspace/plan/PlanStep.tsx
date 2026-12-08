@@ -27,6 +27,7 @@ import { useAssetUrl } from "@/lib/project/useAssetUrl";
 import { NightPreview } from "./NightPreview";
 import { RelitView } from "./RelitView";
 import { checkPlan, type PlanCheck } from "@/lib/design/checklist";
+import { suggestionInPlan } from "@/lib/design/plan";
 import { photoWalls } from "@/lib/visual/scene";
 import type { Project, Wall } from "@/lib/project/types";
 
@@ -37,6 +38,58 @@ const PHOTO_POS: { value: PhotoPos; label: string }[] = [
   { value: "right_wall", label: "On the right" },
   { value: "near_wall", label: "Behind the camera" },
 ];
+
+const LAYER_NAME: Record<string, string> = { ambient: "General light", task: "Task", accent: "Accent", decorative: "Decorative" };
+
+/** The formulas, inputs and assumptions behind the headline numbers. */
+function HowWorkedOut({ m }: { m: ReturnType<typeof evaluateDesign> }) {
+  const c = m.calc;
+  return (
+    <div className="mt-6 rounded-md border border-line bg-paper px-4 py-3.5 text-[12.5px] leading-snug text-ink-2">
+      <div className="mb-2 eyebrow">How these numbers are worked out</div>
+      <ul className="flex flex-col gap-1.5">
+        <li>
+          <span className="font-medium text-ink">Light level</span> — lumen method: rated lumens × utilisation factor × maintenance factor ÷ floor area. General light only
+          (downlights and cove); task and accent light are on top. Rated {c.ambientLumens.toLocaleString("en-IN")} lm → about {c.deliveredLumens.toLocaleString("en-IN")} lm reaching the work surface (average UF ×
+          MF ≈ {c.ambientLumens ? Math.round((c.deliveredLumens / c.ambientLumens) * 100) / 100 : 0}; MF {c.maintenanceFactor}
+          {c.coveWatts ? "; a cove's UF is low because its light bounces off the ceiling first" : ""}) over {c.areaM2} m²{c.sizesEstimated ? " (estimated size)" : ""}. Utilisation factors are a generic model, not product photometry — this is an estimate, not a simulation.
+        </li>
+        <li>
+          <span className="font-medium text-ink">Power density</span> — connected watts ÷ floor area: {Math.round(m.connectedLoadW)} W ÷ {c.areaM2} m² ={" "}
+          {Math.round(m.lpdWPerM2 * 10) / 10} W/m²{c.coveWatts ? `, of which the cove is ${c.coveWatts} W` : ""}. Homes usually land around 3–6 W/m².
+        </li>
+        <li>
+          <span className="font-medium text-ink">Energy</span> — watts × hours a day × 365, every light at full output (dimming would lower it):
+          <table className="mt-1.5 w-full max-w-md text-[12px] tabular">
+            <thead>
+              <tr className="text-muted">
+                <th className="py-0.5 text-left font-normal">Layer</th>
+                <th className="py-0.5 text-right font-normal">W</th>
+                <th className="py-0.5 text-right font-normal">h/day</th>
+                <th className="py-0.5 text-right font-normal">kWh/yr</th>
+              </tr>
+            </thead>
+            <tbody>
+              {c.byLayer
+                .filter((r) => r.watts > 0)
+                .map((r) => (
+                  <tr key={r.layer}>
+                    <td className="py-0.5">{LAYER_NAME[r.layer]}</td>
+                    <td className="py-0.5 text-right">{r.watts}</td>
+                    <td className="py-0.5 text-right">{r.hoursPerDay}</td>
+                    <td className="py-0.5 text-right">{r.kWhPerYear}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+          <span className="text-muted">
+            Daily use {c.dailyHours} h for general and task light (Neuhom default for this room); accent and decorative about 60% of that. Tariff ₹{c.tariffPerKWh}/kWh (varies by state).
+          </span>
+        </li>
+      </ul>
+    </div>
+  );
+}
 
 function DesignChecks({ checks }: { checks: PlanCheck[] }) {
   const passed = checks.filter((c) => c.status === "pass").length;
@@ -403,7 +456,7 @@ export function PlanStep() {
             <section className="flex flex-col gap-4">
               <div>
                 <h2 className="text-[17px] font-semibold">What we noticed in your photos</h2>
-                <p className="mt-0.5 text-[13px] text-muted">AI observations to help you check the plan. Light quantities always come from the Neuhom standard.</p>
+                <p className="mt-0.5 text-[13px] text-muted">AI observations from your photo. Each suggestion shows whether the plan includes it; the fitting list is the specification.</p>
               </div>
               <div className="grid gap-3 md:grid-cols-2">
                 <ul className="flex flex-col gap-2 rounded-lg border border-line bg-surface px-4 py-3.5">
@@ -416,12 +469,20 @@ export function PlanStep() {
                 </ul>
                 {p.aiReading.reading.suggestions.length > 0 && (
                   <ul className="flex flex-col gap-2 rounded-lg border border-line bg-surface px-4 py-3.5">
-                    {p.aiReading.reading.suggestions.map((sg, i) => (
-                      <li key={i} className="flex gap-2.5 text-[13.5px] leading-snug text-ink-2">
-                        <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: LAYERS.find((l) => l.value === sg.layer)!.color }} />
-                        {sg.text}
-                      </li>
-                    ))}
+                    {p.aiReading.reading.suggestions.map((sg, i) => {
+                      const st = suggestionInPlan(sg.text, sg.layer, design);
+                      return (
+                        <li key={i} className="flex gap-2.5 text-[13.5px] leading-snug text-ink-2">
+                          <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: LAYERS.find((l) => l.value === sg.layer)!.color }} />
+                          <span>
+                            {sg.text}{" "}
+                            <span className={cn("whitespace-nowrap text-[12px] font-medium", st.status === "in_plan" ? "text-ok" : st.status === "advice" ? "text-muted" : "text-warn")}>
+                              {st.status === "in_plan" ? `· In the plan: ${st.codes.slice(0, 6).join(", ")}${st.codes.length > 6 ? "…" : ""}` : st.status === "advice" ? "· Advice (no fitting)" : "· Not in this plan"}
+                            </span>
+                          </span>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </div>
@@ -458,7 +519,7 @@ export function PlanStep() {
                         <div className="mt-0.5 pl-4 text-[12px] text-ink-2 sm:hidden">{l.where}</div>
                       </td>
                       <td className="hidden px-4 py-3 text-ink-2 sm:table-cell">{l.where}</td>
-                      <td className="px-4 py-3 text-right font-semibold whitespace-nowrap tabular">{l.unit === "m" ? formatLength(l.quantity, unit) : `${l.quantity} ${l.quantity === 1 ? "pc" : "pcs"}`}</td>
+                      <td className="px-4 py-3 text-right font-semibold whitespace-nowrap tabular">{l.unit === "m" ? `${l.approx ? "≈ " : ""}${formatLength(l.quantity, unit)}` : `${l.quantity} ${l.quantity === 1 ? "pc" : "pcs"}`}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -495,11 +556,12 @@ export function PlanStep() {
             <div className={cn("border-t border-line px-5 py-5", !techOpen && "hidden print:block")}>
               <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-[13px] sm:grid-cols-3 lg:grid-cols-5">
                 <Tech label="General light" value={`${Math.round(metrics.density.effective)} lm/sq ft`} sub={`Neuhom standard ${metrics.density.min}–${metrics.density.max}`} />
-                <Tech label="Average light level" value={`${metrics.ambient.achievedLux} lux`} sub={`all lights on; workplace guidance ${metrics.ambient.min}–${metrics.ambient.max}`} />
+                <Tech label="Average light level" value={`${metrics.calc.sizesEstimated ? "≈ " : ""}${metrics.ambient.achievedLux} lux`} sub={`general light (downlights${metrics.ambient.fromCoveLux ? " + cove" : ""}), estimate; guidance ${metrics.ambient.min}–${metrics.ambient.max}`} />
                 <Tech label="Colour temperature" value={`${design.cct} K`} sub={`${std.cct.min}–${std.cct.max} K for this room`} />
-                <Tech label="Connected load" value={`${Math.round(metrics.connectedLoadW)} W`} sub={`${metrics.lpdWPerM2} W/m²`} />
-                <Tech label="Energy" value={`${Math.round(metrics.annualKWh)} kWh/yr`} sub={`≈ ₹${metrics.annualCost.toLocaleString("en-IN")} at ₹8/kWh`} />
+                <Tech label="Connected load" value={`${Math.round(metrics.connectedLoadW)} W`} sub={`${metrics.calc.sizesEstimated ? "≈ " : ""}${Math.round(metrics.lpdWPerM2 * 10) / 10} W/m² of floor`} />
+                <Tech label="Energy" value={`${Math.round(metrics.annualKWh)} kWh/yr`} sub={`≈ ₹${metrics.annualCost.toLocaleString("en-IN")} at ₹${metrics.calc.tariffPerKWh}/kWh, all at full output`} />
               </dl>
+              <HowWorkedOut m={metrics} />
               <div className="mt-6 grid gap-6 md:grid-cols-2">
                 <div>
                   <div className="mb-2 eyebrow">Installation notes</div>

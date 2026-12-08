@@ -22,10 +22,11 @@ import {
 import type { Project, Wall, Zone } from "@/lib/project/types";
 import { fixtureLabel } from "@/lib/project/options";
 import { designInputs } from "./inputs";
+import { withGroups } from "./plan";
 import { fittingsOfType, referenceById, type ReferenceFitting } from "./reference";
 import { resolvePreferences, type ResolvedPreferences } from "./preferences";
 import { pointOnWall, resolveProjectRoom, toRoomInput, wallGeometry } from "./room";
-import { LAYERS, type Concept, type Design, type Layer, type PlacedFixture } from "./types";
+import { LAYERS, PLAN_VERSION, type Concept, type Design, type FixtureIntent, type Layer, type PlacedFixture } from "./types";
 
 const round = (v: number, dp = 3) => Math.round(v * 10 ** dp) / 10 ** dp;
 
@@ -81,6 +82,35 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
 
   if (prefs.lookName) rationale.push(`The look: ${prefs.lookName}.`);
 
+  // ── Intent: every fixture records why it is in the plan ──────────────
+  const dimsKnown = [project.space.length, project.space.width].every((d) => d.value !== null && !d.unknown && !d.approx);
+  const sizeNote = dimsKnown ? "Room sizes as entered" : "Room sizes estimated — quantities may change";
+  const ZONE_NAME: Partial<Record<string, string>> = { living_room: "Seating", bedroom: "Bed area", kitchen: "Kitchen", dining_room: "Dining", bathroom: "Bathroom", office: "Work area", retail: "Sales floor", hospitality: "Guest area", balcony: "Balcony" };
+  const roomZone = ZONE_NAME[project.spaceType] ?? "Room";
+  const placedZones = project.space.zones ?? [];
+  /** how the plan knows about an object: from the user, from the AI reading, or assumed */
+  const sourceOf = (...kinds: string[]): "user" | "ai" | "assumed" => {
+    const z = placedZones.find((x) => kinds.includes(x.kind));
+    if (z) return z.source === "user" ? "user" : "ai";
+    return project.space.aiFilled?.includes("featureWall") ? "ai" : "assumed";
+  };
+  const confidenceFrom = (src: "user" | "ai" | "assumed" | "rule"): FixtureIntent["confidence"] =>
+    src === "assumed" ? "low" : dimsKnown && (src === "user" || src === "rule") ? "high" : "medium";
+  let tagged = 0;
+  /** add a plan rationale line and attach the intent to the fixtures placed since the last call */
+  const place = (text: string, intent: { purpose: string; target: string; zone?: string; basis?: string[]; source?: "user" | "ai" | "assumed" | "rule" }) => {
+    rationale.push(text);
+    const basis = [...(intent.basis ?? []), sizeNote];
+    for (let i = tagged; i < drafts.length; i++) {
+      drafts[i]!.intent = { purpose: intent.purpose, rationale: text, target: intent.target, zone: intent.zone ?? roomZone, confidence: confidenceFrom(intent.source ?? "rule"), basis, origin: "engine" };
+    }
+    tagged = drafts.length;
+  };
+  /** note an adjustment on the general-light fixtures (e.g. moved clear of the sofa) */
+  const noteAmbient = (text: string) => {
+    for (const d of drafts) if (d.layer === "ambient" && d.type !== "cove" && d.intent) d.intent = { ...d.intent, basis: [...d.intent.basis, text] };
+  };
+
   // ── Cove (indirect ambient) ──────────────────────────────────────────
   let coveLux = 0;
   let coveLumens = 0;
@@ -104,7 +134,12 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
     ]) {
       drafts.push(fromReference(strip, "ambient", prefs, seg));
     }
-    rationale.push(`Cove lighting (${strip.lumens} lm/m) around the ceiling edge adds about ${coveLux} lux of soft, indirect light.`);
+    place(`Cove lighting (${strip.lumens} lm/m) around the ceiling edge adds about ${coveLux} lux of soft, indirect light.`, {
+      purpose: "Soft, indirect glow from the ceiling edge",
+      target: "Ceiling (indirect)",
+      basis: [`${strip.watts} W/m strip (knowledge base: 10–14 W/m for a soft glow)`, "About half its light counts towards general light", "On its own dimmable switch"],
+      source: project.space.ceilingType === "false_ceiling" ? "rule" : "assumed",
+    });
   }
 
   // ── Ambient grid — sized by the Neuhom standard (lumens per sq ft) ───
@@ -130,7 +165,12 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
   if (prefs.ambientType === "linear_profile") {
     const lp = linearProfileLayout(project, room, prefs);
     drafts.push(...lp.drafts);
-    rationale.push(lp.rationale);
+    place(lp.rationale, {
+      purpose: prefs.ambientSuspended ? "General light hung over the work surfaces" : "General light",
+      target: prefs.ambientSuspended ? "Desks / work surfaces below" : "Floor and work surfaces",
+      basis: [`Neuhom standard ${LUMEN_DENSITY[project.spaceType].min}–${LUMEN_DENSITY[project.spaceType].max} lm/sq ft`, ...(prefs.ambientSuspended ? ["Hung about 85 cm above the work surface", "Whole 4 ft modules"] : [])],
+      source: project.space.rows?.length ? "ai" : "rule",
+    });
   }
   let best: { ref: ReferenceFitting; result: DensityResult; score: number } | undefined;
   for (const ref of candidates) {
@@ -147,8 +187,13 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
   if (best && best.result.layout) {
     const r = best.result;
     for (const p of r.layout!.positions) drafts.push(fromReference(best.ref, "ambient", prefs, p));
-    rationale.push(
+    place(
       `${r.quantity} × ${best.ref.label.toLowerCase()} on a ${r.layout!.cols} × ${r.layout!.rows} grid give about ${Math.round(r.effectiveDensity)} lumens per sq ft — the Neuhom standard for this room is ${r.range.min}–${r.range.max}.`,
+      {
+        purpose: "General light",
+        target: "Floor and work surfaces",
+        basis: [`Neuhom standard ${r.range.min}–${r.range.max} lm/sq ft${ceilingTarget !== undefined ? ` (cove carries part of it)` : ""}`, `Spacing from the ${best.ref.beamAngle}° beam and ceiling height`],
+      },
     );
   }
 
@@ -176,10 +221,11 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
         const b = pointOnWall(w, room, g.length - 0.3, 0.3);
         drafts.push(fromReference(strip, "task", prefs, { x: a.x, y: a.y, x2: b.x, y2: b.y }, { ipRating: "IP20" }));
       }
-      rationale.push(
+      place(
         runs.length > 1
           ? `Under-cabinet strips (${strip.lumens} lm/m) along each counter run — ${runs.map(wallName).join(" and ")} — so every worktop is lit without shadows.`
           : `Under-cabinet strip (${strip.lumens} lm/m) along the counter on the ${wallName(runs[0]!)} for shadow-free worktops.`,
+        { purpose: "Task light on the worktop", target: `Kitchen counter${runs.length > 1 ? "s" : ""} (${runs.map(wallName).join(", ")})`, zone: "Kitchen", basis: ["Knowledge base: under-cabinet light on every counter run", "Counter target 500 lux"], source: project.space.counterWalls?.length ? "ai" : sourceOf("stove", "sink") },
       );
     }
     if (kind === "bedside") {
@@ -190,7 +236,7 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
       for (const along of [mid - 1.1, mid + 1.1]) {
         drafts.push(fromReference(ref, "task", prefs, pointOnWall(w, room, Math.max(0.3, Math.min(g.length - 0.3, along)), 0.05)));
       }
-      rationale.push(`A pair of wall lights either side of the bed on the ${wallName(w)}, for reading without lighting the whole room.`);
+      place(`A pair of wall lights either side of the bed on the ${wallName(w)}, for reading without lighting the whole room.`, { purpose: "Bedside reading light", target: "Pillow / reading position", zone: "Bed area", basis: ["One per side, on separate switches"], source: sourceOf("bed") });
     }
     if (kind === "reading_wall") {
       const sofa = zoneWall("sofa");
@@ -209,7 +255,7 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
         along = wallGeometry(side, room).length / 2;
       }
       drafts.push(fromReference(fittingsOfType("wall_light")[0]!, "task", prefs, pointOnWall(side, room, along, 0.05)));
-      rationale.push(sofa ? `A reading light beside the sofa on the ${wallName(sofa)}.` : "A wall light beside the seating for reading.");
+      place(sofa ? `A reading light beside the sofa on the ${wallName(sofa)}.` : "A wall light beside the seating for reading.", { purpose: "Reading light", target: "Reading chair / sofa end", zone: "Seating", basis: ["Reading target 300–500 lux at the seat"], source: sofa ? sourceOf("sofa") : "assumed" });
     }
     if (kind === "table_pendant") {
       const count = room.length >= 3.6 ? 2 : 1;
@@ -234,7 +280,7 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
         const off = count === 1 ? 0 : (i - 0.5) * 0.8;
         drafts.push(fromReference(ref, "task", prefs, alongX ? { x: centre.x + off, y: centre.y } : { x: centre.x, y: centre.y + off }, { suspensionLength: round(drop, 2) }));
       }
-      rationale.push(`${count === 1 ? "A pendant" : "Two pendants"} hung about 75 cm above the table for a focused pool of light.`);
+      place(`${count === 1 ? "A pendant" : "Two pendants"} hung about 75 cm above the table for a focused pool of light.`, { purpose: "Light on the dining table", target: "Dining table", zone: "Dining", basis: ["Bottom of pendant ~75 cm above the table", "Dimmable"], source: sourceOf("dining_table") });
     }
     if (kind === "mirror") {
       const w = zoneWall("vanity") ?? fw;
@@ -246,7 +292,7 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
       // light the face from both sides of the mirror, not from above (no shadows under eyes and nose)
       const half = Math.min(0.45, g.length / 2 - 0.15);
       for (const off of [-half, half]) drafts.push(fromReference(ref, "task", prefs, pointOnWall(w, room, g.length / 2 + off, 0.05), { ipRating: wallIp ?? "IP44" }));
-      rationale.push(`Two lights either side of the mirror on the ${wallName(w)}, at face height, so the face is lit evenly without shadows.`);
+      place(`Two lights either side of the mirror on the ${wallName(w)}, at face height, so the face is lit evenly without shadows.`, { purpose: "Light on the face at the mirror", target: "Mirror / vanity", zone: "Vanity", basis: ["Knowledge base: light the face from both sides, not from above"], source: sourceOf("vanity") });
     }
   }
 
@@ -256,7 +302,7 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
     const g = wallGeometry(desk, room);
     const ref = fittingsOfType(prefs.ambientType === "panel" ? "recessed_downlight" : prefs.ambientType)[0]!;
     drafts.push(fromReference(ref, "task", prefs, pointOnWall(desk, room, g.length / 2, 0.6)));
-    rationale.push(`A focused light above the desk on the ${wallName(desk)}.`);
+    place(`A focused light above the desk on the ${wallName(desk)}.`, { purpose: "Task light on the desk", target: "Desk", zone: "Work corner", basis: ["Desk target 500 lux, low glare"], source: sourceOf("desk") });
   }
 
   // ── Bedrooms: no downlight over the pillows ─────────────────────────
@@ -268,11 +314,19 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
     const before = drafts.filter((d) => d.layer === "ambient" && d.x2 === undefined).map((d) => `${d.x},${d.y}`).join();
     clearOfRow(drafts, sofaWall, room, Math.min(1.4, (sofaWall === "top" || sofaWall === "bottom" ? room.width : room.length) / 2));
     if (before !== drafts.filter((d) => d.layer === "ambient" && d.x2 === undefined).map((d) => `${d.x},${d.y}`).join())
-      rationale.push(`Downlights kept clear of the sofa on the ${wallName(sofaWall)}, so nobody sitting there looks straight into one.`);
+    {
+      const t = `Downlights kept clear of the sofa on the ${wallName(sofaWall)}, so nobody sitting there looks straight into one.`;
+      rationale.push(t);
+      noteAmbient(t);
+    }
   }
   // ── Ceiling fan: keep downlights out of the blade sweep (strobing) ───
   const fan = project.space.ceilingFan ?? ["living_room", "bedroom", "dining_room"].includes(project.spaceType);
-  if (fan && avoidFan(drafts, room, 0.9)) rationale.push("Downlights kept out of the ceiling fan's sweep, so the blades don't flicker the light.");
+  if (fan && avoidFan(drafts, room, 0.9)) {
+    const t = `Downlights kept out of the ceiling fan's sweep${project.space.ceilingFan === undefined ? " (fan assumed at the centre)" : ""}, so the blades don't flicker the light.`;
+    rationale.push(t);
+    noteAmbient(t);
+  }
 
   // ── Accent: wall washing the feature wall ────────────────────────────
   const target = prefs.accentTarget;
@@ -305,8 +359,15 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
     // keep the general-light grid clear of the wall-washing row: squeeze it away from that wall
     clearOfRow(drafts, accentWall, room, offset + 0.6);
     const what = zones.find((z) => (z.kind === "tv" || z.kind === "artwork" || z.kind === target) && z.wall === accentWall)?.label;
-    rationale.push(
+    place(
       `${n} adjustable ${fixtureLabel(prefs.accentType).toLowerCase()}s ${Math.round(offset * 100)} cm from the ${wallName(accentWall)}${what ? ` (${what.toLowerCase()})` : ""}, aimed at about 30°, for a ${std.accentRatio.target}:1 highlight.`,
+      {
+        purpose: washWall ? "Even wash of light down the feature wall" : "Accent light on the feature",
+        target: what ?? `${target === "main_wall" ? "Feature" : target.replace(/_/g, " ")} on the ${wallName(accentWall)}`,
+        zone: target === "shelves" ? "Display" : target === "artwork" ? "Artwork" : roomZone,
+        basis: [`${Math.round(offset * 100)} cm from the wall, aimed ~30° (knowledge base: offset ≈ 0.58 × (H − 1.6))`, `${std.accentRatio.target}:1 over the general light`, ref.catalogue ? `${ref.catalogue.code}, ${ref.beamAngle}° beam` : `${ref.beamAngle}° beam`],
+        source: what ? sourceOf("tv", "artwork", target) : sourceOf("tv", "artwork"),
+      },
     );
   }
 
@@ -318,7 +379,7 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
     const a = pointOnWall(shelves, room, 0.4, 0.15);
     const b = pointOnWall(shelves, room, Math.max(0.8, g.length - 0.4), 0.15);
     drafts.push(fromReference(opts[0]!, "accent", prefs, { x: a.x, y: a.y, x2: b.x, y2: b.y }));
-    rationale.push(`A slim strip along the front of the open shelves on the ${wallName(shelves)} to light what's on display.`);
+    place(`A slim strip along the front of the open shelves on the ${wallName(shelves)} to light what's on display.`, { purpose: "Light on the displayed objects", target: `Open shelves (${wallName(shelves)})`, zone: "Display", basis: ["Front edge of the shelves, hidden from view"], source: sourceOf("shelves") });
   }
 
   // ── Decorative ───────────────────────────────────────────────────────
@@ -331,7 +392,7 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
     const ref = fittingsOfType(prefs.decorativeType)[prefs.decorativeType === "pendant" ? 1 : 0]!;
     const drop = Math.max(0.4, Math.min(0.9, room.ceilingHeight - 2.3));
     drafts.push(fromReference(ref, "decorative", prefs, { x: room.length / 2, y: room.width / 2 }, { suspensionLength: round(drop, 2) }));
-    rationale.push(`A ${fixtureLabel(prefs.decorativeType).toLowerCase()} as a centrepiece (decorative — not counted towards general light levels).`);
+    place(`A ${fixtureLabel(prefs.decorativeType).toLowerCase()} as a centrepiece (decorative — not counted towards general light levels).`, { purpose: "Decorative centrepiece", target: "Room centre", basis: ["Decorative layer: not counted in the light level", ...(fanConfirmed ? ["Fan to be relocated"] : [])], source: askedDecor ? "user" : "rule" });
   }
 
   if (!prefs.cove && project.space.ceilingType === "false_ceiling" && concept === "tailored" && prefs.types.includes("cove")) {
@@ -346,7 +407,8 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
     rationale.push(`Ceiling lights in neutral white (4000 K) for cooking and cleaning; the strips stay at ${prefs.cct} K for warmth.`);
   }
 
-  return {
+  return withGroups({
+    planVersion: PLAN_VERSION,
     id: newId("d"),
     concept,
     createdAt: Date.now(),
@@ -358,7 +420,7 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
     edited: false,
     method: "density",
     inputs: designInputs(project),
-  };
+  });
 }
 
 function roundDraft(d: Draft, room: ResolvedRoom): Draft {

@@ -1,5 +1,6 @@
 "use client";
 
+import { afterEdit, normaliseDesign } from "@/lib/design/plan";
 import { create } from "zustand";
 import { newId } from "@/lib/design/generate";
 import type { Design, PlacedFixture } from "@/lib/design/types";
@@ -95,7 +96,11 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
 
     async load(id) {
       set({ loading: true, notFound: false, project: null, selectedId: null, saveState: "idle", past: [] });
-      const p = await repository.get(id);
+      const raw = await repository.get(id);
+      // plans saved by earlier versions are upgraded in memory (positions and specs unchanged)
+      const p = raw
+        ? { ...raw, design: raw.design ? normaliseDesign(raw.design) : raw.design, versions: (raw.versions ?? []).map((v) => ({ ...v, design: normaliseDesign(v.design) })) }
+        : null;
       set({ project: p, loading: false, notFound: !p });
     },
 
@@ -110,7 +115,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       get().update((p) => ({ ...p, step }));
     },
 
-    setDesign(design, label) {
+    setDesign(incoming, label) {
+      const design = normaliseDesign(incoming);
       get().update((p) => ({
         ...p,
         design,
@@ -122,7 +128,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     },
 
     updateFixtures(fn) {
-      get().update((p) => (p.design ? { ...p, design: { ...p.design, fixtures: fn(p.design.fixtures), edited: true } } : p));
+      get().update((p) => (p.design ? { ...p, design: afterEdit(p.design.fixtures, fn(p.design.fixtures), { ...p.design, edited: true }) } : p));
     },
 
     select(id) {
@@ -142,7 +148,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const v = get().project?.versions.find((x) => x.id === versionId);
       if (v) {
         get().checkpoint();
-        get().update((p) => ({ ...p, design: v.design }));
+        get().update((p) => ({ ...p, design: normaliseDesign(v.design) }));
         set({ selectedId: null });
       }
     },

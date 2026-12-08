@@ -112,11 +112,14 @@ export interface PlanLine {
   quantity: number;
   unit: "pcs" | "m";
   codes: string[];
+  /** length worked out from an estimated room size */
+  approx?: boolean;
 }
 
 const ORDER: Layer[] = ["ambient", "task", "accent", "decorative"];
 
 export function fittingList(design: Design, p: Project): PlanLine[] {
+  const dimsKnown = [p.space.length, p.space.width].every((d) => d.value !== null && !d.unknown && !d.approx);
   const map = new Map<string, PlanLine>();
   for (const f of design.fixtures) {
     const linear = isLinear(f);
@@ -142,7 +145,8 @@ export function fittingList(design: Design, p: Project): PlanLine[] {
     map.set(key, line);
   }
   return [...map.values()]
-    .map((l) => ({ ...l, quantity: l.unit === "m" ? Math.ceil(l.quantity * 10) / 10 : l.quantity }))
+    // estimated room sizes: lengths rounded up to the next half metre and marked "about"
+    .map((l) => ({ ...l, approx: l.unit === "m" && !dimsKnown, quantity: l.unit === "m" ? (dimsKnown ? Math.ceil(l.quantity * 10) / 10 : Math.ceil(l.quantity * 2) / 2) : l.quantity }))
     .sort((a, b) => ORDER.indexOf(a.layer) - ORDER.indexOf(b.layer));
 }
 

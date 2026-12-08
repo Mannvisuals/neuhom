@@ -23,6 +23,45 @@ export const CONCEPTS: { value: Concept; label: string; description: string }[] 
  * top-left room corner: x along the length (left→right), y along the width
  * (top→bottom). Linear fittings run from (x, y) to (x2, y2).
  */
+/**
+ * Why a fixture is in the plan. Part of the canonical plan: the editor,
+ * narrative, checks, visual and report all read it from here.
+ */
+export interface FixtureIntent {
+  /** what the light is for, in plain words, e.g. "General light for the seating area" */
+  purpose: string;
+  /** why it sits where it does */
+  rationale: string;
+  /** what it lights, e.g. "Artwork on the far wall", "Kitchen counter (left)", "Ceiling (indirect)" */
+  target: string;
+  /** functional zone it belongs to, e.g. "Seating", "Dining", "Kitchen" */
+  zone?: string;
+  /**
+   * How sure the plan is about this fixture's placement:
+   * high = based on measured sizes / confirmed objects; medium = estimated sizes or AI-read objects;
+   * low = assumed (e.g. a fan assumed at the centre, a default wall).
+   */
+  confidence: "high" | "medium" | "low";
+  /** the inputs and rules that shaped it */
+  basis: string[];
+  /** where it came from */
+  origin: "engine" | "editor" | "earlier_version";
+  /** moved or re-specified in the editor after the engine placed it */
+  adjusted?: boolean;
+}
+
+/** A switching / dimming channel: one per layer per zone (knowledge base §9). */
+export interface SwitchGroup {
+  id: string;
+  label: string;
+  layer: Layer;
+  zone?: string;
+  dimmable: boolean;
+}
+
+/** Version of the canonical plan structure (designs saved earlier are normalised on load). */
+export const PLAN_VERSION = 2;
+
 export interface PlacedFixture {
   id: string;
   code: string;
@@ -45,6 +84,10 @@ export interface PlacedFixture {
   ipRating?: string;
   specSource: "generic_reference" | "product_datasheet" | "user_input";
   referenceId?: string;
+  /** why this fixture is in the plan (filled for every fixture in plans of version ≥ 2) */
+  intent?: FixtureIntent;
+  /** switching / dimming group id (see Design.groups) */
+  group?: string;
 }
 
 export interface Design {
@@ -65,8 +108,12 @@ export interface Design {
   method?: "density" | "lux";
   /** fingerprint of the project inputs the design was generated from */
   inputs?: string;
-  /** the relit picture this layout was matched to, if any */
+  /** the relit picture this layout was matched to (plans made before the plan became the single source of truth) */
   matchedRender?: string;
+  /** structure version of this plan; missing = saved before version 2 */
+  planVersion?: number;
+  /** switching / dimming groups the fixtures belong to */
+  groups?: SwitchGroup[];
 }
 
 export const isLinear = (f: Pick<PlacedFixture, "x2" | "y2">) => f.x2 !== undefined && f.y2 !== undefined;
