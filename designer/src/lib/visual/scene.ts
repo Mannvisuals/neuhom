@@ -307,7 +307,10 @@ export function promptFromScene(s: Scene): string {
         : "";
     const aim = g.kind === "suspended_linears" ? "" : g.target !== "none" && g.target !== "counter" && g.kind !== "shelf_strip" ? `, aimed to light ${TARGET[g.target]}` : g.target === "counter" ? ", lighting the worktop below" : "";
     const glow = g.kind === "cove" ? ", washing the ceiling with a soft even glow" : "";
-    const line = `- ${what}, ${place}${grid}${hang}${aim}${glow}`;
+    // accent rows along a wall: nothing else on the ceiling right next to them
+    const wallRow = ["cob_spots", "wall_washers", "track_spots", "surface_spots"].includes(g.kind) && /_wall$/.test(g.where);
+    const clear = wallRow ? ". Keep the ceiling between this row and the wall, and about 60 cm either side of the row, free of any other light — no downlights above or beside the track or spots" : "";
+    const line = `- ${what}, ${place}${grid}${hang}${aim}${glow}${clear}`;
     return line.endsWith(".") ? line : `${line}.`;
   });
   return [

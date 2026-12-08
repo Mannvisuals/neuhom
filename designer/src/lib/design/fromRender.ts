@@ -232,6 +232,23 @@ export function designFromRender(p: Project, current: Design, reading: RenderRea
   if (darkest > reach || density < range.min * 0.9) {
     kept = [...kept.filter((d) => !(d.layer === "ambient" && d.type !== "cove")), ...current.fixtures.filter((f) => f.layer === "ambient" && f.type !== "cove").map(strip)];
   }
+  // No general light right next to an accent row (track, spots, wall washers): it would
+  // glare and put scallops on the very wall the accents light. Move such lights clear.
+  const accentPts = kept.filter((d) => d.layer === "accent").flatMap((d) => (d.x2 !== undefined ? [{ x: d.x, y: d.y }, { x: (d.x + d.x2) / 2, y: (d.y + d.y2!) / 2 }, { x: d.x2, y: d.y2! }] : [{ x: d.x, y: d.y }]));
+  const CLEAR = 0.7;
+  if (accentPts.length) {
+    for (const d of kept) {
+      if (d.layer !== "ambient" || d.type === "cove" || d.x2 !== undefined) continue;
+      const near = accentPts.reduce((b, a) => (Math.hypot(a.x - d.x, a.y - d.y) < Math.hypot(b.x - d.x, b.y - d.y) ? a : b));
+      const dist = Math.hypot(near.x - d.x, near.y - d.y);
+      if (dist >= CLEAR) continue;
+      // push away from the accent, towards the room centre if they coincide
+      const [ux, uy] = dist > 0.01 ? [(d.x - near.x) / dist, (d.y - near.y) / dist] : [(L / 2 - d.x) / (Math.hypot(L / 2 - d.x, W / 2 - d.y) || 1), (W / 2 - d.y) / (Math.hypot(L / 2 - d.x, W / 2 - d.y) || 1)];
+      const moved = clamp({ x: near.x + ux * CLEAR, y: near.y + uy * CLEAR });
+      d.x = moved.x;
+      d.y = moved.y;
+    }
+  }
   drafts.length = 0;
   drafts.push(...kept);
   const counts = new Map<string, number>();

@@ -173,3 +173,26 @@ describe("the ceiling above the camera isn't in the photo", () => {
     expect(Math.max(...ys)).toBeGreaterThan(0.6); // something lights the end near the camera
   });
 });
+
+describe("no downlight right next to an accent row", () => {
+  it("moves picture downlights that sit beside a track clear of it", () => {
+    const p: Project = { ...office(), spaceType: "living_room" };
+    const d = generateDesign(p);
+    const r = renderReadingSchema.parse({ fittings: [
+      { kind: "recessed_downlight", at: [{ across: 0.25, depth: 0.1 }, { across: 0.75, depth: 0.1 }, { across: 0.25, depth: 0.6 }, { across: 0.75, depth: 0.6 }] },
+      { kind: "track_spot", at: [{ across: 0.35, depth: 0.12 }, { across: 0.5, depth: 0.12 }, { across: 0.65, depth: 0.12 }], aimedAt: "artwork" },
+    ] });
+    const m = designFromRender(p, d, r)!;
+    const acc = m.fixtures.filter((f) => f.layer === "accent");
+    for (const f of m.fixtures.filter((x) => x.layer === "ambient" && x.x2 === undefined && x.type !== "cove")) {
+      const nearest = Math.min(...acc.map((a) => Math.hypot(a.x - f.x, a.y - f.y)));
+      expect(nearest).toBeGreaterThanOrEqual(0.69);
+    }
+  });
+  it("tells the picture model to keep the ceiling clear beside accent rows", async () => {
+    const { buildScene, promptFromScene } = await import("@/lib/visual/scene");
+    const p: Project = { ...office(), spaceType: "living_room", requirements: { ...defaultRequirements("living_room"), vibeChips: ["Premium / luxurious"] } };
+    p.requirements.brief = ruleBrief(p);
+    expect(promptFromScene(buildScene(p, generateDesign(p)))).toMatch(/no downlights above or beside the track or spots/);
+  });
+});
