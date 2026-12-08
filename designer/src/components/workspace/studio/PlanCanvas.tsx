@@ -260,6 +260,21 @@ export function PlanCanvas(props: PlanCanvasProps) {
         <DimLabel x={X(room.length / 2)} y={Y(room.width) + 30} text={formatLength(room.length, unit)} />
         <DimLabel x={X(0) - 30} y={Y(room.width / 2)} text={formatLength(room.width, unit)} vertical />
 
+        {/* aim lines: every directional fitting points at its target */}
+        {shown
+          .filter((f) => f.aim && !isLinear(f))
+          .map((f) => {
+            const color = layerColor(f.layer);
+            const sel = f.id === selectedId;
+            return (
+              <g key={`aim-${f.id}`} pointerEvents="none" aria-hidden>
+                <line x1={X(f.x)} y1={Y(f.y)} x2={X(f.aim!.x)} y2={Y(f.aim!.y)} stroke={color} strokeOpacity={sel ? 0.9 : 0.45} strokeWidth={sel ? 1.6 : 1} strokeDasharray="4 3" />
+                <circle cx={X(f.aim!.x)} cy={Y(f.aim!.y)} r={sel ? 4.5 : 3} fill="none" stroke={color} strokeOpacity={sel ? 0.9 : 0.5} />
+                {sel && <circle cx={X(f.aim!.x)} cy={Y(f.aim!.y)} r={1.5} fill={color} />}
+              </g>
+            );
+          })}
+
         {/* fixtures */}
         {shown.map((f) => {
           const color = layerColor(f.layer);

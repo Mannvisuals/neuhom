@@ -130,6 +130,9 @@ export const CATALOGUE_FITTINGS: ReferenceFitting[] = [
   // ── Strips (per metre) ──
   c({ id: "ce-cob-strip-12", type: "cove", label: "COB strip 24 V 12 W/m", lumens: est(12, 100), watts: 12, beamAngle: 120, mounting: "cove", linear: true, defaultLayer: "ambient",
     catalogue: { code: "COB 24V 90CRI", family: "COB strip (dot-free)", page: 37, lumensSource: "estimated", cri: [90], ipRating: "IP20", note: "320 LED/m, 8 mm" } }),
+  // lower-output option for coves where a 12 W/m strip would overpower the room (12 V: feed runs over ~5 m from both ends)
+  c({ id: "ce-2835-12v-8", type: "cove", label: "2835 strip 12 V 8 W/m", lumens: est(8, 100), watts: 8, beamAngle: 120, mounting: "cove", linear: true, defaultLayer: "ambient",
+    catalogue: { code: "2835 12V 120", family: "2835 strip 12 V", page: 36, lumensSource: "estimated", ipRating: "IP20", note: "120 LED/m, 5 mm; dimmable (RF / Bluetooth / Wi-Fi)" } }),
   c({ id: "ce-2835-24v-15", type: "cove", label: "2835 strip 24 V 15 W/m", lumens: est(15, 100), watts: 15, beamAngle: 120, mounting: "cove", linear: true, defaultLayer: "ambient",
     catalogue: { code: "2835 24V 180", family: "2835 strip 24 V", page: 36, lumensSource: "estimated", ipRating: "IP20", note: "180 LED/m, 5 mm" } }),
   c({ id: "ce-cob-strip-12t", type: "led_strip", label: "COB strip 24 V 12 W/m", lumens: est(12, 100), watts: 12, beamAngle: 120, mounting: "surface", linear: true, defaultLayer: "task",
@@ -142,4 +145,51 @@ export const CATALOGUE_FITTINGS: ReferenceFitting[] = [
   // ── Suspended linear (per metre, from the 4 ft / 8 ft modules; custom lengths on order) ──
   c({ id: "ce-lin5070", type: "linear_profile", label: "Linear Light 50×70, suspended", lumens: Math.round(4400 / 1.219), watts: Math.round((48 / 1.219) * 10) / 10, beamAngle: 100, mounting: "suspended", linear: true, defaultLayer: "ambient",
     catalogue: { code: "CE-LIN5070", family: "Linear Light 50×70 (suspended)", page: 8, lumensSource: "catalogue", note: "4 ft modules: 48 W, 4,400 lm each (8 ft = two modules)" } }),
+];
+
+/**
+ * Outdoor catalogue products (Elevation series, floods, spikes). Classified
+ * now so they can never be picked for an indoor job; the outdoor design mode
+ * that uses them comes later. Where the catalogue does not print an IP rating
+ * the product is marked outdoor (its catalogue section) and flagged for review.
+ */
+const NO_IP = "IP rating not printed in the catalogue: confirm before specifying";
+export const OUTDOOR_CATALOGUE: ReferenceFitting[] = [
+  c({ id: "ce-hkl-3", type: "wall_light", label: "Up-Down K Light 3 W", lumens: 330, watts: 3, beamAngle: 36, mounting: "wall", defaultLayer: "accent",
+    application: ["exterior_elevation"], environment: "outdoor", distribution: "up_down", glare: "medium", needsReview: NO_IP,
+    catalogue: { code: "CE-HKL-3", family: "Up-Down K Light (Elevation series)", page: 43, lumensSource: "catalogue", note: "Throws light up and down the wall plane; facades" } }),
+  c({ id: "ce-fkl-6", type: "wall_light", label: "Up-Down K Light 3+3 W", lumens: 660, watts: 6, beamAngle: 36, mounting: "wall", defaultLayer: "accent",
+    application: ["exterior_elevation"], environment: "outdoor", distribution: "up_down", glare: "medium", needsReview: NO_IP,
+    catalogue: { code: "CE-FKL-6", family: "Up-Down K Light (Elevation series)", page: 43, lumensSource: "catalogue" } }),
+  ...([["2", 3, 330], ["4", 8, 880], ["6", 12, 1320]] as const).map(([m, w, lm]) =>
+    c({ id: `ce-ol-${m}`, type: "wall_light", label: `Up-Down Oval Light ${w} W`, lumens: lm, watts: w, beamAngle: 36, mounting: "wall", defaultLayer: "accent",
+      application: ["exterior_elevation"], environment: "outdoor", distribution: "up_down", glare: "medium", needsReview: NO_IP,
+      catalogue: { code: `CE-OL-${m}`, family: "Up-Down Oval Light (Elevation series)", page: 43, lumensSource: "catalogue", note: "Facade rhythms and lobby walls" } })),
+  c({ id: "ce-d4w", type: "wall_light", label: "Diamond 4-way 8 W", lumens: 880, watts: 8, beamAngle: 36, mounting: "wall", defaultLayer: "accent",
+    application: ["exterior_elevation"], environment: "outdoor", distribution: "up_down", glare: "medium", needsReview: NO_IP,
+    catalogue: { code: "CE-D4W", family: "Diamond 4-way (Elevation series)", page: 44, lumensSource: "catalogue" } }),
+  c({ id: "ce-wfl-5", type: "outdoor_light", label: "Wall Foot Light 6 W", lumens: 660, watts: 6, beamAngle: 120, mounting: "wall", defaultLayer: "task",
+    application: ["exterior_step"], environment: "outdoor", distribution: "asymmetric", glare: "low", needsReview: NO_IP,
+    catalogue: { code: "CE-WFL-5", family: "Wall Foot Light (recessed step)", page: 44, lumensSource: "catalogue" } }),
+  ...([["10", 10, 1100], ["20", 20, 2200], ["30", 30, 3300]] as const).map(([m, w, lm]) =>
+    c({ id: `ce-wm-${m}`, type: "wall_light", label: `Wall Mount Focus ${w} W`, lumens: lm, watts: w, beamAngle: 36, mounting: "wall", defaultLayer: "accent",
+      application: ["exterior_elevation"], environment: "outdoor", distribution: "narrow", glare: "high", tiltMaxDeg: 90,
+      needsReview: "Catalogue: 'for walls and elevations'. Indoor use and IP rating to be confirmed",
+      catalogue: { code: `CE-WM-${m}`, family: "Wall Mount Focus (stem spot)", page: 25, lumensSource: "catalogue" } })),
+  ...([["30", 30, 3300], ["50", 50, 5500], ["100", 100, 11000]] as const).flatMap(([m, w, lm]) => [
+    c({ id: `ce-pf-${m}`, type: "outdoor_light", label: `Pixel Flood ${w} W`, lumens: lm, watts: w, beamAngle: 120, mounting: "surface", defaultLayer: "accent", ipRating: "IP65",
+      application: ["exterior_flood"], environment: "outdoor", distribution: "wide", glare: "high", tiltMaxDeg: 90,
+      catalogue: { code: `CE-PF-${m}`, family: "Pixel Flood", page: 40, lumensSource: "catalogue", ipRating: "IP65" } }),
+    c({ id: `ce-gf-${m}`, type: "outdoor_light", label: `Glimz Flood ${w} W`, lumens: lm, watts: w, beamAngle: 120, mounting: "surface", defaultLayer: "accent", ipRating: "IP65",
+      application: ["exterior_flood"], environment: "outdoor", distribution: "wide", glare: "high", tiltMaxDeg: 90,
+      catalogue: { code: `CE-GF-${m}`, family: "Glimz Flood", page: 40, lumensSource: "catalogue", ipRating: "IP65" } }),
+  ]),
+  ...([["5", 5], ["8", 12], ["12", 12], ["20", 20]] as const).map(([m, w]) =>
+    c({ id: `ce-sp-${m}`, type: "outdoor_light", label: `Spike Light ${w} W`, lumens: est(w), watts: w, beamAngle: 36, mounting: "surface", defaultLayer: "accent", ipRating: "IP65",
+      application: ["exterior_landscape"], environment: "outdoor", distribution: "narrow", glare: "medium", tiltMaxDeg: 90,
+      catalogue: { code: `CE-SP-${m}`, family: "Spike Light", page: 45, lumensSource: "estimated", ipRating: "IP65" } })),
+  ...([["ip67-9", "24V IP67 120", 9, "IP67"], ["ip68-18", "24V IP68 240", 18, "IP68"]] as const).map(([id, code, w, ip]) =>
+    c({ id: `ce-2835-${id}`, type: "led_strip", label: `Weatherproof strip ${w} W/m (${ip})`, lumens: est(w, 100), watts: w, beamAngle: 120, mounting: "surface", linear: true, defaultLayer: "accent", ipRating: ip,
+      application: ["exterior_strip", "task_strip"], environment: "both", distribution: "linear", glare: "low",
+      catalogue: { code: `2835 ${code}`, family: "Weatherproof strip", page: 37, lumensSource: "estimated", ipRating: ip } })),
 ];

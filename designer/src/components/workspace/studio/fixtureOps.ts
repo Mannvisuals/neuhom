@@ -82,7 +82,7 @@ export interface FixtureGroup {
 export function groupFixtures(fs: PlacedFixture[]): FixtureGroup[] {
   const map = new Map<string, FixtureGroup>();
   for (const f of fs) {
-    const key = [f.layer, f.type, f.lumens, f.watts, f.beamAngle, f.cct].join("|");
+    const key = [f.layer, f.type, f.referenceId ?? "", f.application ?? "", f.lumens, f.watts, f.beamAngle, f.cct].join("|");
     const g = map.get(key) ?? { key, layer: f.layer, type: f.type, items: [], linear: isLinear(f) };
     g.items.push(f);
     map.set(key, g);

@@ -77,6 +77,10 @@ export const roomReadingSchema = z.object({
         kind: z.enum(["sofa", "tv", "bed", "wardrobe", "dining_table", "desk", "stove", "sink", "shelves", "vanity", "artwork", "other"]),
         wall: z.enum(["top", "right", "bottom", "left", "centre"]),
         description: z.string(),
+        /** where along its wall, as you face that wall from inside the room */
+        along: z.enum(["left", "centre_left", "centre", "centre_right", "right", "unsure"]).optional(),
+        /** rough size, for artwork, beds and TVs */
+        size: z.enum(["small", "medium", "large", "unsure"]).optional(),
       }),
     ),
   }),
@@ -168,6 +172,11 @@ function repair(schema: z.ZodType, value: unknown, path: string, filled: string[
     if (value !== null && value !== undefined) filled.push(path);
     return null;
   }
+  if (schema instanceof z.ZodOptional) {
+    // an optional detail that can't be read is simply left out
+    const inner = schema.unwrap() as z.ZodType;
+    return inner instanceof z.ZodEnum ? normaliseEnum(value, inner.options as string[]) : undefined;
+  }
   if (schema instanceof z.ZodObject) {
     const src = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
     const out: Record<string, unknown> = {};
@@ -187,7 +196,8 @@ function repair(schema: z.ZodType, value: unknown, path: string, filled: string[
         // drop list items whose kind/category had to be guessed; a missing description is fine
         const local: string[] = [];
         const fixed = repair(el, item, path, local);
-        return el.safeParse(fixed).success && !local.some((l) => l.startsWith("enum:")) ? fixed : undefined;
+        // only an unreadable kind/wall drops the item; an unreadable position or size just becomes "unsure"
+        return el.safeParse(fixed).success && !local.some((l) => l.startsWith("enum:") && !/\.(along|size)$/.test(l)) ? fixed : undefined;
       }
       return undefined;
     });

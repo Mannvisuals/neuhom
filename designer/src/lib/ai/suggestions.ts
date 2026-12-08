@@ -31,6 +31,9 @@ function mark(p: Project, key: string): Project {
 let zoneSeq = 0;
 const zoneId = () => `z_${Date.now().toString(36)}${(zoneSeq++).toString(36)}`;
 
+/** "along" read from the photo → position along the wall, 0–1 (still an estimate until confirmed) */
+const ALONG = { left: 0.2, centre_left: 0.35, centre: 0.5, centre_right: 0.65, right: 0.8 } as const;
+
 export function buildSuggestions(r: RoomReading, p: Project): Suggestion[] {
   const out: Suggestion[] = [];
   const space = p.space;
@@ -177,7 +180,15 @@ export function buildSuggestions(r: RoomReading, p: Project): Suggestion[] {
       }
     }
     if (L.zones.length) {
-      const zones: Zone[] = L.zones.map((z) => ({ id: zoneId(), kind: z.kind, wall: z.wall, label: z.description, source: "ai" }));
+      const zones: Zone[] = L.zones.map((z) => ({
+        id: zoneId(),
+        kind: z.kind,
+        wall: z.wall,
+        label: z.description,
+        source: "ai",
+        ...(z.along && z.along !== "unsure" && z.wall !== "centre" ? { along: ALONG[z.along] } : {}),
+        ...(z.size && z.size !== "unsure" ? { size: z.size } : {}),
+      }));
       const notes = L.zones.map((z) => `${z.description} (${WALL_NAME[z.wall]}${z.wall === "centre" ? "" : " wall"})`).join("; ");
       out.push({
         key: "zones",

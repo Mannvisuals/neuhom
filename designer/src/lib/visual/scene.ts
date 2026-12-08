@@ -11,6 +11,7 @@ import { z } from "zod";
 import type { Project, Wall } from "@/lib/project/types";
 import { fixtureLength, isLinear, type Design, type PlacedFixture } from "@/lib/design/types";
 import { resolveProjectRoom } from "@/lib/design/room";
+import type { Application } from "@/lib/design/applications";
 
 const where = z.enum(["far_wall", "left_wall", "right_wall", "near_wall", "ceiling_grid", "ceiling_centre", "ceiling_perimeter", "ceiling_runs_across", "ceiling_runs_away"]);
 
@@ -22,10 +23,10 @@ export const sceneSchema = z.object({
   groups: z
     .array(
       z.object({
-        kind: z.enum(["recessed_downlights", "surface_downlights", "surface_spots", "panels", "cob_spots", "wall_washers", "track_spots", "linear_profiles", "suspended_linears", "cove", "under_cabinet_strip", "shelf_strip", "led_strip", "pendants", "chandelier", "wall_lights", "decorative"]),
+        kind: z.enum(["recessed_downlights", "surface_downlights", "surface_spots", "panels", "cob_spots", "wall_washers", "track_spots", "linear_profiles", "suspended_linears", "cove", "under_cabinet_strip", "shelf_strip", "led_strip", "pendants", "chandelier", "wall_lights", "reading_lights", "picture_lights", "sconces", "mirror_lights", "updown_lights", "decorative"]),
         count: z.number().int().min(1).max(200),
         where,
-        target: z.enum(["none", "shelves", "artwork", "tv", "bed", "dining_table", "counter", "mirror", "feature_wall", "desks", "tables"]),
+        target: z.enum(["none", "shelves", "artwork", "tv", "bed", "dining_table", "counter", "mirror", "feature_wall", "desks", "tables", "bedside", "reading_seat", "headboard_wall"]),
         /** hanging fittings: drop below the ceiling, cm */
         dropCm: z.number().int().min(0).max(400).optional(),
         /** for grids: rows going away from the camera × fittings per row (left to right) */
@@ -59,6 +60,11 @@ function nearestWall(f: PlacedFixture, L: number, W: number): Wall {
   return (Object.entries(d).sort((a, b) => a[1] - b[1])[0]![0] as Wall) ?? "top";
 }
 
+function nearestWallOfPoint(x: number, y: number, L: number, W: number): Wall {
+  const d = { left: x, right: L - x, top: y, bottom: W - y };
+  return Object.entries(d).sort((a, b) => a[1] - b[1])[0]![0] as Wall;
+}
+
 function kindOf(f: PlacedFixture, p: Project): Scene["groups"][number]["kind"] | undefined {
   switch (f.type) {
     case "recessed_downlight":
@@ -76,7 +82,7 @@ function kindOf(f: PlacedFixture, p: Project): Scene["groups"][number]["kind"] |
     case "chandelier":
       return "chandelier";
     case "wall_light":
-      return "wall_lights";
+      return wallKind(f.application);
     case "decorative":
       return "decorative";
   }
@@ -95,6 +101,44 @@ function spotOf(f: PlacedFixture, L: number, W: number, facing: Wall): Spot {
   const l = lateral < 0.4 ? "left" : lateral > 0.6 ? "right" : "centre";
   if (d === "middle" && l === "centre") return "centre";
   return `${d}_${l}` as Spot;
+}
+
+type Kind = Scene["groups"][number]["kind"];
+type Target = Scene["groups"][number]["target"];
+
+/** Wall fittings are drawn by their job in the plan, never as a generic "wall light". */
+function wallKind(a: Application | undefined): Kind {
+  switch (a) {
+    case "reading_light":
+      return "reading_lights";
+    case "picture_light":
+      return "picture_lights";
+    case "decorative_sconce":
+      return "sconces";
+    case "mirror_light":
+      return "mirror_lights";
+    case "updown_wall_interior":
+      return "updown_lights";
+    default:
+      return "wall_lights";
+  }
+}
+
+/** What an accent fitting is aimed at, from the plan's own need and aim (not the look preset). */
+function aimedAt(f: PlacedFixture, p: Project, wallZones: Set<string>, fallback: Target): Target {
+  const need = f.intent?.need ?? "";
+  if (need.startsWith("art")) return "artwork";
+  if (need === "display" || f.application === "display_strip") return "shelves";
+  if (need === "bedside_reading" || need === "bedside_decorative") return "bedside";
+  if (need === "reading") return "reading_seat";
+  if (need === "mirror") return "mirror";
+  if (need === "feature_wall") {
+    if (p.spaceType === "bedroom") return "headboard_wall";
+    if (wallZones.has("tv")) return "tv";
+    if (wallZones.has("shelves")) return "shelves";
+    return "feature_wall";
+  }
+  return fallback;
 }
 
 function nearestGap(fs: PlacedFixture[]): number | undefined {
@@ -124,6 +168,12 @@ export function buildScene(p: Project, design: Design): Scene {
   const accentRow = rowWall(design.fixtures.filter((f) => f.layer === "accent" && !isLinear(f)), L, W);
   const brief = design.concept === "tailored" ? p.requirements.brief : null;
   const accentTarget = (brief?.accentTarget ?? "feature_wall") as string;
+  // only for older plans whose accent lights carry no need: newer plans say what each light is aimed at
+  const legacyTarget: Target = ["shelves", "artwork", "tv", "bed", "dining_table"].includes(accentTarget) ? (accentTarget as Target) : "feature_wall";
+  const zonesOn = (f: PlacedFixture) => {
+    const w = f.aim ? nearestWallOfPoint(f.aim.x, f.aim.y, L, W) : nearestWall(f, L, W);
+    return new Set((p.space.zones ?? []).filter((z) => z.wall === w).map((z) => z.kind as string));
+  };
   const groups = new Map<string, Scene["groups"][number]>();
   const add = (g: Scene["groups"][number]) => {
     const key = `${g.kind}|${g.where}|${g.target}`;
@@ -138,7 +188,7 @@ export function buildScene(p: Project, design: Design): Scene {
         add({ kind: "recessed_downlights", count: 1, where: "ceiling_grid", target: "none" });
         break;
       case "surface_downlight":
-        if (f.layer === "accent") add({ kind: "surface_spots", count: 1, where: wall, target: "feature_wall" });
+        if (f.layer === "accent") add({ kind: "surface_spots", count: 1, where: wall, target: aimedAt(f, p, zonesOn(f), legacyTarget) });
         else add({ kind: "surface_downlights", count: 1, where: "ceiling_grid", target: "none" });
         break;
       case "panel":
@@ -150,7 +200,7 @@ export function buildScene(p: Project, design: Design): Scene {
           kind: f.referenceId === "ce-axw-12" ? "wall_washers" : f.type === "cob_spot" ? "cob_spots" : "track_spots",
           count: 1,
           where: f.layer === "accent" ? wall : "ceiling_grid",
-          target: f.layer === "accent" ? (["shelves", "artwork", "tv", "bed", "dining_table"].includes(accentTarget) ? (accentTarget as Scene["groups"][number]["target"]) : "feature_wall") : "none",
+          target: f.layer === "accent" ? aimedAt(f, p, zonesOn(f), legacyTarget) : "none",
         });
         break;
       case "linear_profile": {
@@ -181,7 +231,9 @@ export function buildScene(p: Project, design: Design): Scene {
         add({ kind: "chandelier", count: 1, where: "ceiling_centre", target: "none" });
         break;
       case "wall_light":
-        add({ kind: "wall_lights", count: 1, where: wall, target: p.spaceType === "bathroom" ? "mirror" : p.spaceType === "bedroom" ? "bed" : "none" });
+        if (f.application) add({ kind: wallKind(f.application), count: 1, where: wall, target: aimedAt(f, p, zonesOn(f), "none") });
+        // older plans without a job: keep the earlier description
+        else add({ kind: "wall_lights", count: 1, where: wall, target: p.spaceType === "bathroom" ? "mirror" : p.spaceType === "bedroom" ? "bed" : "none" });
         break;
       case "decorative":
         add({ kind: "decorative", count: 1, where: wall, target: "none" });
@@ -208,7 +260,7 @@ export function buildScene(p: Project, design: Design): Scene {
       groups.set(key, { ...g, ...shape, spots: spots && new Set(spots).size === spots.length ? spots : undefined, apartCm: apart ? Math.round(apart * 100) : undefined });
     }
     const row = rowWall(fs, L, W);
-    if (row && g.where !== "ceiling_grid" && g.kind !== "wall_lights") {
+    if (row && g.where !== "ceiling_grid" && !WALL_MOUNTED.has(g.kind)) {
       const d = row === "left" ? fs[0]!.x : row === "right" ? L - fs[0]!.x : row === "top" ? fs[0]!.y : W - fs[0]!.y;
       groups.set(key, { ...g, fromWallCm: Math.round(d * 100) });
     }
@@ -228,6 +280,8 @@ export function buildScene(p: Project, design: Design): Scene {
 export function sceneKey(s: Scene): string {
   return JSON.stringify(s);
 }
+
+const WALL_MOUNTED = new Set<Kind>(["wall_lights", "reading_lights", "picture_lights", "sconces", "mirror_lights", "updown_lights"]);
 
 const PLACE: Record<Scene["groups"][number]["where"], string> = {
   far_wall: "on or toward the far wall facing the camera",
@@ -253,6 +307,9 @@ const TARGET: Record<Scene["groups"][number]["target"], string> = {
   feature_wall: "the main feature wall",
   desks: "the desks",
   tables: "the tables",
+  bedside: "the pillow and book on that side of the bed",
+  reading_seat: "the book at the reading seat",
+  headboard_wall: "the wall behind the bed, kept off the pillows",
 };
 
 const NOUN: Record<Scene["groups"][number]["kind"], [string, string]> = {
@@ -272,6 +329,20 @@ const NOUN: Record<Scene["groups"][number]["kind"], [string, string]> = {
   pendants: ["pendant light", "pendant lights"],
   chandelier: ["statement chandelier", "statement chandeliers"],
   wall_lights: ["wall light", "wall lights"],
+  reading_lights: [
+    "slim indoor wall-mounted reading light with a small adjustable head, giving a narrow pool of light onto the book (an interior fitting, not an outdoor up/down wall light)",
+    "slim indoor wall-mounted reading lights, each with a small adjustable head giving a narrow pool of light onto the book (interior fittings, not outdoor up/down wall lights)",
+  ],
+  picture_lights: [
+    "slim indoor picture light mounted on the wall just above the artwork, its short arm reaching forward to light the picture from above",
+    "slim indoor picture lights mounted on the wall just above the artwork, short arms reaching forward to light the picture from above",
+  ],
+  sconces: [
+    "small decorative indoor wall sconce with a soft shaded glow (an interior fitting, not an outdoor wall light)",
+    "small decorative indoor wall sconces with a soft shaded glow (interior fittings, not outdoor wall lights)",
+  ],
+  mirror_lights: ["slim vertical indoor light beside the mirror, lighting the face evenly", "slim vertical indoor lights, one each side of the mirror, lighting the face evenly"],
+  updown_lights: ["slim indoor up/down wall light washing the wall above and below", "slim indoor up/down wall lights washing the wall above and below"],
   decorative: ["decorative light", "decorative lights"],
 };
 
@@ -305,7 +376,7 @@ export function promptFromScene(s: Scene): string {
       g.kind === "suspended_linears"
         ? `${g.dropCm ? `, hanging about ${g.dropCm} cm below the ceiling` : ""}${g.target === "desks" || g.target === "tables" ? `, one directly above each row of ${g.target}, running along the length of the ${g.target}` : ""}. They are not recessed into the ceiling and not flush with it`
         : "";
-    const aim = g.kind === "suspended_linears" ? "" : g.target !== "none" && g.target !== "counter" && g.kind !== "shelf_strip" ? `, aimed to light ${TARGET[g.target]}` : g.target === "counter" ? ", lighting the worktop below" : "";
+    const aim = g.kind === "suspended_linears" ? "" : g.kind === "sconces" && g.target === "bedside" ? ", beside the bed, glowing softly (not a reading light)" : g.target !== "none" && g.target !== "counter" && g.kind !== "shelf_strip" ? `, aimed to light ${TARGET[g.target]}` : g.target === "counter" ? ", lighting the worktop below" : "";
     const glow = g.kind === "cove" ? ", washing the ceiling with a soft even glow" : "";
     // accent rows along a wall: nothing else on the ceiling right next to them
     const wallRow = ["cob_spots", "wall_washers", "track_spots", "surface_spots"].includes(g.kind) && /_wall$/.test(g.where);

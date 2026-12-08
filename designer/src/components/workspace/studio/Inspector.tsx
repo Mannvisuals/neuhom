@@ -4,7 +4,8 @@ import { Copy, Info, Trash2, X } from "lucide-react";
 import type { ResolvedRoom } from "@/lib/lighting";
 import { Button, Field, IconButton, NumberInput, Segmented, Select } from "@/components/ui/primitives";
 import { fixtureLumens, fixtureWatts } from "@/lib/design/evaluate";
-import { BEAM_OPTIONS, CCT_OPTIONS, CRI_OPTIONS, fittingsOfType, LINEAR_TYPES } from "@/lib/design/reference";
+import { BEAM_OPTIONS, CCT_OPTIONS, CRI_OPTIONS, fittingsOfType, LINEAR_TYPES, productStatus, referenceById } from "@/lib/design/reference";
+import { APPLICATIONS, PRODUCT_STATUS_LABEL, applicationName } from "@/lib/design/applications";
 import { formatLength, fromDisplay, toDisplay } from "@/lib/design/room";
 import { LAYERS, fixtureLength, isLinear, type Layer, type PlacedFixture } from "@/lib/design/types";
 import { FIXTURE_TYPES, fixtureLabel } from "@/lib/project/options";
@@ -35,7 +36,9 @@ export function Inspector({
 }) {
   const linear = isLinear(f);
   const refs = fittingsOfType(f.type);
-  const refMatch = refs.find((r) => r.lumens === f.lumens && r.watts === f.watts && r.beamAngle === f.beamAngle);
+  const refMatch = (f.referenceId ? refs.find((r) => r.id === f.referenceId) : undefined) ?? refs.find((r) => !r.pending && r.lumens === f.lumens && r.watts === f.watts && r.beamAngle === f.beamAngle);
+  const ref = f.referenceId ? referenceById(f.referenceId) : undefined;
+  const status = f.specSource === "user_input" && !ref ? "custom" : productStatus(ref);
   const color = LAYERS.find((l) => l.value === f.layer)!.color;
   const per = linear ? "/m" : "";
   const set = (patch: Partial<PlacedFixture>) => onChange({ ...f, ...patch });
@@ -47,7 +50,7 @@ export function Inspector({
         <FixtureGlyph type={f.type} color={color} linear={linear} />
         <div className="min-w-0 flex-1">
           <div className="text-[14px] font-semibold">
-            {f.code} <span className="font-normal text-ink-2">· {fixtureLabel(f.type)}</span>
+            {f.code} <span className="font-normal text-ink-2">· {applicationName(f.application) ?? fixtureLabel(f.type)}</span>
           </div>
           <div className="text-[12px] text-muted tabular">
             {Math.round(fixtureLumens(f))} lm · {Math.round(fixtureWatts(f) * 10) / 10} W{linear ? ` · ${formatLength(fixtureLength(f), unit)}` : ""}
@@ -64,7 +67,7 @@ export function Inspector({
         </IconButton>
       </div>
 
-      {f.intent && <WhyThisLight intent={f.intent} group={f.group} />}
+      {f.intent && <WhyThisLight f={f} intent={f.intent} group={f.group} unit={unit} />}
 
       <div className="flex flex-col gap-5 p-5">
         <Field label="Layer">
@@ -89,18 +92,33 @@ export function Inspector({
           </Select>
         </Field>
 
-        <Field label="Output" htmlFor="fout" hint={f.specSource === "generic_reference" ? "Generic reference fitting — real products come with the catalogue." : "Custom values you entered."}>
+        <Field
+          label="Product"
+          htmlFor="fout"
+          hint={
+            status === "catalogue"
+              ? `${PRODUCT_STATUS_LABEL.catalogue}${ref?.catalogue ? ` · ${ref.catalogue.code}, p. ${ref.catalogue.page}` : ""}`
+              : ref?.pending
+                ? `${PRODUCT_STATUS_LABEL.sourced}: specified by job. Output and beam below are calculated requirements; the product is selected later.`
+                : status === "custom"
+                  ? "Custom values you entered."
+                  : PRODUCT_STATUS_LABEL[status]
+          }
+        >
           <Select
             id="fout"
             value={refMatch?.id ?? "custom"}
             onChange={(e) => {
               const r = refs.find((x) => x.id === e.target.value);
-              if (r) set({ lumens: r.lumens, watts: r.watts, beamAngle: r.beamAngle, mounting: r.mounting, specSource: "generic_reference", referenceId: r.id });
+              if (!r) return;
+              // a requirement (sourced on order) keeps the calculated output; a product brings its own
+              if (r.pending) set({ referenceId: r.id, application: r.application?.[0], mounting: r.mounting, specSource: "generic_reference" });
+              else set({ lumens: r.lumens, watts: r.watts, beamAngle: r.beamAngle, mounting: r.mounting, specSource: r.catalogue ? "product_datasheet" : "generic_reference", referenceId: r.id, application: r.application?.[0] });
             }}
           >
             {refs.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.label} — {r.lumens} lm{per}
+                {r.pending ? `${r.label} — sourced on order` : `${r.label} — ${r.lumens} lm${per}${r.catalogue ? ` (${r.catalogue.code})` : ""}`}
               </option>
             ))}
             <option value="custom" disabled={!!refMatch}>
@@ -243,7 +261,10 @@ const CONFIDENCE: Record<NonNullable<PlacedFixture["intent"]>["confidence"], { l
 };
 
 /** The plan's reasoning for this fixture: purpose, target, zone, why here, and how sure the plan is. */
-function WhyThisLight({ intent, group }: { intent: NonNullable<PlacedFixture["intent"]>; group?: string }) {
+function WhyThisLight({ f, intent, group, unit }: { f: PlacedFixture; intent: NonNullable<PlacedFixture["intent"]>; group?: string; unit: Unit }) {
+  const ref = f.referenceId ? referenceById(f.referenceId) : undefined;
+  const status = f.specSource === "user_input" && !ref ? "custom" : productStatus(ref);
+  const a = f.aim;
   const c = CONFIDENCE[intent.confidence];
   const groupLabel = group ? (group.startsWith("task:") ? `Task — ${group.slice(5).replace(/-/g, " ")}` : { ambient: "General light", cove: "Cove", accent: "Accent", decorative: "Decorative" }[group] ?? group) : undefined;
   return (
@@ -258,6 +279,37 @@ function WhyThisLight({ intent, group }: { intent: NonNullable<PlacedFixture["in
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12.5px]">
         <dt className="text-muted">Lights</dt>
         <dd>{intent.target}</dd>
+        <dt className="text-muted">Job</dt>
+        <dd>{f.application ? APPLICATIONS[f.application].label : <span className="text-warn">Not specified — say what this light is for</span>}</dd>
+        <dt className="text-muted">Product</dt>
+        <dd>
+          {PRODUCT_STATUS_LABEL[status]}
+          {ref?.catalogue ? ` · ${ref.catalogue.code}` : ""}
+          {ref?.needsReview ? <span className="block text-warn">Needs review: {ref.needsReview}</span> : null}
+        </dd>
+        {f.requirement && (
+          <>
+            <dt className="text-muted">Required</dt>
+            <dd className="tabular">
+              {f.requirement.lumens} lm{f.requirement.beamDeg ? `, ${f.requirement.beamDeg}° beam` : ""} · ≈ {f.requirement.wattsAllowance} W allowance
+              <span className="block text-[11.5px] text-muted">{f.requirement.basis}</span>
+            </dd>
+          </>
+        )}
+        {a && (
+          <>
+            <dt className="text-muted">Aimed at</dt>
+            <dd className="tabular">
+              {a.label}
+              <span className="block text-[11.5px] text-ink-2">
+                {a.tiltDeg}° from vertical · {formatLength(a.distance, unit, 1)} away · target {Math.round(a.z * 100)} cm above the floor
+                {a.spreadM > 0 ? ` · beam ${formatLength(a.spreadM, unit, 1)} wide${a.targetWidth ? ` on a ${formatLength(a.targetWidth, unit, 1)} target` : ""}` : ""}
+                {a.coverage === "partial" ? " — covers only part of it" : ""}
+              </span>
+              {a.estimated && <span className="block text-[11.5px] text-warn">Target position estimated from the photo — confirm on site.</span>}
+            </dd>
+          </>
+        )}
         {intent.zone && (
           <>
             <dt className="text-muted">Zone</dt>

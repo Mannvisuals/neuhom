@@ -79,6 +79,15 @@ export interface Zone {
   wall: Wall | "centre";
   label: string;
   source: "ai" | "user";
+  /** centre of the object along its wall, 0–1, measured left to right as you face the wall from inside the room */
+  along?: number;
+  /** rough size class read from the photo (artwork, beds, TVs) */
+  size?: "small" | "medium" | "large";
+  /** user-confirmed position and size, metres (overrides the estimate) */
+  widthM?: number;
+  bottomM?: number;
+  topM?: number;
+  confirmed?: boolean;
 }
 
 export interface SpaceDetails {
@@ -126,7 +135,9 @@ export type FixtureType =
   | "chandelier"
   | "wall_light"
   | "decorative"
-  | "panel";
+  | "panel"
+  /** outdoor catalogue products (floods, spikes, step lights) — outdoor design mode */
+  | "outdoor_light";
 
 export interface Requirements {
   ambience: Ambience;

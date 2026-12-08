@@ -20,7 +20,7 @@ import {
   whatsappMessage,
 } from "@/lib/design/plainPlan";
 import { formatLength, resolveProjectRoom } from "@/lib/design/room";
-import { CONCEPTS, LAYERS, type Concept } from "@/lib/design/types";
+import { CONCEPTS, LAYERS, type Concept, type Design } from "@/lib/design/types";
 import { spaceLabel } from "@/lib/project/options";
 import { useWorkspace } from "@/lib/project/store";
 import { useAssetUrl } from "@/lib/project/useAssetUrl";
@@ -91,10 +91,44 @@ function HowWorkedOut({ m }: { m: ReturnType<typeof evaluateDesign> }) {
   );
 }
 
+/** Purpose first: what the room needs, how the plan meets each need, and what was left out and why. */
+function RoomNeeds({ needs, design }: { needs: NonNullable<Design["needs"]>; design: Design }) {
+  const mark = { met: "✓", needs_info: "?", not_needed: "–" } as const;
+  const tone = { met: "text-ok", needs_info: "text-warn", not_needed: "text-muted" } as const;
+  return (
+    <section className="rounded-lg border border-line bg-surface px-5 py-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-[15px] font-semibold">What this room needs</h2>
+        <span className="text-[12.5px] text-muted">Every light is here for one of these reasons</span>
+      </div>
+      <ul className="mt-3 flex flex-col gap-2.5">
+        {needs.map((n) => {
+          const codes = design.fixtures.filter((f) => f.intent?.need === n.id).map((f) => f.code);
+          return (
+            <li key={n.id} className="flex gap-2.5 text-[13px] leading-snug">
+              <span className={cn("mt-px w-3 shrink-0 text-center font-semibold", tone[n.status])} aria-hidden>
+                {mark[n.status]}
+              </span>
+              <span>
+                <span className="font-medium">{n.label}</span>
+                {codes.length > 0 && <span className="text-muted"> · {codes.join(", ")}</span>}
+                {n.status === "not_needed" && <span className="text-muted"> · not included</span>}
+                {n.status === "needs_info" && <span className="text-warn"> · confirm details</span>}
+                <span className="block text-ink-2">{n.reason}</span>
+                {n.quantityReason && <span className="block text-[12px] text-muted">Quantity: {n.quantityReason}</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 function DesignChecks({ checks }: { checks: PlanCheck[] }) {
   const passed = checks.filter((c) => c.status === "pass").length;
-  const tone = { pass: "text-ok", warn: "text-warn", fail: "text-danger" } as const;
-  const mark = { pass: "✓", warn: "!", fail: "✕" } as const;
+  const tone = { pass: "text-ok", warn: "text-warn", fail: "text-danger", info: "text-muted" } as const;
+  const mark = { pass: "✓", warn: "!", fail: "✕", info: "?" } as const;
   return (
     <section className="rounded-lg border border-line bg-surface px-5 py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -108,6 +142,7 @@ function DesignChecks({ checks }: { checks: PlanCheck[] }) {
           <li key={c.id} className="flex gap-2.5 text-[13px] leading-snug">
             <span className={cn("mt-px w-3 shrink-0 text-center font-semibold", tone[c.status])} aria-label={c.status}>
               {mark[c.status]}
+              <span className="sr-only">{c.status === "info" ? "not enough information" : c.status}</span>
             </span>
             <span>
               <span className="font-medium">{c.label}.</span> <span className="text-muted">{c.note}</span>
@@ -514,6 +549,14 @@ export function PlanStep() {
                         <div className="flex items-center gap-2 font-medium">
                           <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: LAYERS.find((x) => x.value === l.layer)!.color }} />
                           {l.name}
+                          <span
+                            className={cn(
+                              "rounded-full px-1.5 py-px text-[10.5px] font-medium",
+                              l.status === "catalogue" ? "bg-ok-soft text-ok" : l.status === "sourced" ? "bg-brass-soft text-brass-ink" : "bg-paper text-ink-2 ring-1 ring-line",
+                            )}
+                          >
+                            {l.status === "catalogue" ? "Catalogue" : l.status === "sourced" ? "Sourced" : "Custom"}
+                          </span>
                         </div>
                         <div className="mt-0.5 pl-4 text-[12px] text-muted tabular">{l.spec}</div>
                         <div className="mt-0.5 pl-4 text-[12px] text-ink-2 sm:hidden">{l.where}</div>
@@ -542,6 +585,7 @@ export function PlanStep() {
           </section>
 
           {/* ── Design checks (knowledge base §11) ── */}
+          {design.needs && design.needs.length > 0 && <RoomNeeds needs={design.needs} design={design} />}
           <DesignChecks checks={checkPlan(p, design, metrics)} />
 
           {/* ── Technical details (collapsed) ── */}

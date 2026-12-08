@@ -9,10 +9,14 @@
  * This module keeps every plan in the current structure:
  *   - every fixture has an intent (purpose, rationale, target, zone, confidence)
  *   - every fixture belongs to a switching / dimming group
+ *   - every fixture records the job it is specified for (application)
+ *   - directional fittings keep their target; moving one in the editor re-aims it
  *   - plans saved by earlier versions are upgraded on load, without changing
  *     any fixture's position or specification
  */
 import { z } from "zod";
+import { aimFrom } from "./aim";
+import { referenceById } from "./reference";
 import { PLAN_VERSION, type Design, type FixtureIntent, type Layer, type PlacedFixture, type SwitchGroup } from "./types";
 
 const PURPOSE: Record<Layer, string> = {
@@ -106,8 +110,19 @@ const storedFixtureSchema = z.object({
 export function normaliseDesign(d: Design): Design {
   const fixtures = d.fixtures
     .filter((f) => storedFixtureSchema.safeParse(f).success)
-    .map((f) => (f.intent ? f : { ...f, intent: d.planVersion ? editorIntent(f) : earlierVersionIntent(f) }));
+    .map((f) => (f.intent ? f : { ...f, intent: d.planVersion ? editorIntent(f) : earlierVersionIntent(f) }))
+    // plans before version 3: the application comes from the product's classification (a generic
+    // "wall light" from an earlier plan has none — the design checks flag it for review)
+    .map((f) => (f.application || !f.referenceId ? f : { ...f, application: referenceById(f.referenceId)?.application?.[0] }))
+    .map((f) => (f.application === undefined ? (({ application: _a, ...rest }) => rest)(f) : f));
   return withGroups({ ...d, fixtures, planVersion: PLAN_VERSION });
+}
+
+/** Re-aim a directional fitting at its stored target after it was moved or its beam changed. */
+function reaim(f: PlacedFixture): PlacedFixture {
+  if (!f.aim) return f;
+  const aim = aimFrom({ x: f.x, y: f.y, z: f.aim.mountZ }, { x: f.aim.x, y: f.aim.y, z: f.aim.z }, f.beamAngle, { label: f.aim.label, targetWidth: f.aim.targetWidth, estimated: f.aim.estimated });
+  return { ...f, aim: f.type === "wall_light" && f.aim.coverage === "covers" && f.beamAngle === 0 ? { ...aim, coverage: "covers" } : aim };
 }
 
 /**
@@ -118,11 +133,23 @@ export function afterEdit(before: PlacedFixture[], after: PlacedFixture[], d: De
   const prev = new Map(before.map((f) => [f.id, f]));
   const fixtures = after.map((f) => {
     const old = prev.get(f.id);
-    if (!old) return { ...f, intent: f.intent && f.intent.origin !== "engine" ? f.intent : editorIntent(f) };
+    if (!old) {
+      const application = f.application ?? (f.referenceId ? referenceById(f.referenceId)?.application?.[0] : undefined);
+      return { ...f, ...(application ? { application } : {}), intent: f.intent && f.intent.origin !== "engine" ? f.intent : editorIntent(f) };
+    }
     if (!f.intent) return { ...f, intent: editorIntent(f) };
+    // a different product: its application comes with it
+    if (old.referenceId !== f.referenceId) {
+      const application = f.referenceId ? referenceById(f.referenceId)?.application?.[0] : undefined;
+      f = { ...f, application };
+      if (!application) delete f.application;
+    }
+    const moved = old.x !== f.x || old.y !== f.y || old.beamAngle !== f.beamAngle;
+    if (moved) f = reaim(f);
     const changed =
       old.x !== f.x || old.y !== f.y || old.x2 !== f.x2 || old.y2 !== f.y2 || old.lumens !== f.lumens || old.watts !== f.watts || old.beamAngle !== f.beamAngle || old.type !== f.type;
-    return changed && !f.intent.adjusted && f.intent.origin === "engine" ? { ...f, intent: { ...f.intent, adjusted: true } } : f;
+    const intent = f.intent!;
+    return changed && !intent.adjusted && intent.origin === "engine" ? { ...f, intent: { ...intent, adjusted: true } } : f;
   });
   return withGroups({ ...d, fixtures, planVersion: PLAN_VERSION });
 }

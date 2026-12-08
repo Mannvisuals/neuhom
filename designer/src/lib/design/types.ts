@@ -1,5 +1,6 @@
 import type { BrightnessPreference, MountingType } from "@/lib/lighting";
 import type { FixtureType } from "@/lib/project/types";
+import type { Application } from "./applications";
 
 export type Layer = "ambient" | "task" | "accent" | "decorative";
 export const LAYERS: { value: Layer; label: string; prefix: string; color: string }[] = [
@@ -48,6 +49,61 @@ export interface FixtureIntent {
   origin: "engine" | "editor" | "earlier_version";
   /** moved or re-specified in the editor after the engine placed it */
   adjusted?: boolean;
+  /** the design need this fixture meets (Design.needs) */
+  need?: string;
+}
+
+/**
+ * Where a directional fitting points. Part of the canonical plan: positions in
+ * metres (x along the length, y along the width, z above the floor).
+ */
+export interface Aim {
+  x: number;
+  y: number;
+  z: number;
+  /** what it lights, e.g. "Framed print above the bed" */
+  label: string;
+  /** height of the fitting above the floor */
+  mountZ: number;
+  /** beam axis from straight down, degrees (0 = straight down, 90 = level) */
+  tiltDeg: number;
+  /** plan direction of the beam, degrees: 0 = towards the top wall, 90 = towards the right wall */
+  bearingDeg: number;
+  /** fitting to target, metres */
+  distance: number;
+  /** beam diameter where it lands, metres */
+  spreadM: number;
+  /** width of the target, metres */
+  targetWidth?: number;
+  /** does the beam cover the target? */
+  coverage: "covers" | "partial" | "unknown";
+  /** the target's position or size is estimated (from a photo or a typical size) — confirm on site */
+  estimated: boolean;
+}
+
+/**
+ * A calculated design requirement for a light whose product is chosen later
+ * (sourced on order). Output and beam come from the calculation, not from an
+ * invented product; the watts are an allowance for the power budget only.
+ */
+export interface Requirement {
+  lumens: number;
+  beamDeg?: number;
+  /** power allowance (lumens ÷ assumed efficacy), for the energy estimate */
+  wattsAllowance: number;
+  basis: string;
+}
+
+/** One lighting need of the room and how the plan answers it. */
+export interface DesignNeed {
+  id: string;
+  label: string;
+  /** met: fixtures placed; not_needed: considered and left out (reason); needs_info: cannot decide without information */
+  status: "met" | "not_needed" | "needs_info";
+  reason: string;
+  application?: Application;
+  /** why this many fittings */
+  quantityReason?: string;
 }
 
 /** A switching / dimming channel: one per layer per zone (knowledge base §9). */
@@ -60,7 +116,7 @@ export interface SwitchGroup {
 }
 
 /** Version of the canonical plan structure (designs saved earlier are normalised on load). */
-export const PLAN_VERSION = 2;
+export const PLAN_VERSION = 3;
 
 export interface PlacedFixture {
   id: string;
@@ -88,6 +144,14 @@ export interface PlacedFixture {
   intent?: FixtureIntent;
   /** switching / dimming group id (see Design.groups) */
   group?: string;
+  /** the job this fitting is specified for (applications.ts) */
+  application?: Application;
+  /** directional fittings: what it points at and how */
+  aim?: Aim;
+  /** sourced items: calculated output and beam, product chosen later */
+  requirement?: Requirement;
+  /** design dimmer setting for the main scene, 0–1 (coves) */
+  dim?: number;
 }
 
 export interface Design {
@@ -114,6 +178,8 @@ export interface Design {
   planVersion?: number;
   /** switching / dimming groups the fixtures belong to */
   groups?: SwitchGroup[];
+  /** the room's lighting needs, met or not, with reasons (purpose-first design) */
+  needs?: DesignNeed[];
 }
 
 export const isLinear = (f: Pick<PlacedFixture, "x2" | "y2">) => f.x2 !== undefined && f.y2 !== undefined;

@@ -1,5 +1,6 @@
 "use client";
 
+import { applicationName } from "@/lib/design/applications";
 import { Minus, Plus } from "lucide-react";
 import { cn } from "@/components/ui/primitives";
 import { fixtureLength } from "@/lib/design/types";
@@ -105,11 +106,11 @@ export function Schedule({
                       <button type="button" onClick={() => onSelect(first.id)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
                         <FixtureGlyph type={g.type} color={layer.color} linear={g.linear} />
                         <span className="min-w-0">
-                          <span className="block truncate text-[12.5px] font-medium">{g.items[0]?.mounting === "suspended" && g.type === "linear_profile" ? "Hanging linear" : fixtureLabel(g.type)}</span>
+                          <span className="block truncate text-[12.5px] font-medium">{g.items[0]?.mounting === "suspended" && g.type === "linear_profile" ? "Hanging linear" : applicationName(g.items[0]?.application) ?? fixtureLabel(g.type)}</span>
                           <span className="block truncate text-[11.5px] text-muted tabular">
                             {(first.referenceId && referenceById(first.referenceId)?.catalogue?.code) ? `${referenceById(first.referenceId!)!.catalogue!.code} · ` : ""}
                             {first.lumens} lm{g.linear ? "/m" : ""} · {first.watts} W{g.linear ? "/m" : ""}
-                            {!g.linear && ` · ${first.beamAngle}°`} · {first.cct} K
+                            {!g.linear && first.beamAngle > 0 && ` · ${first.beamAngle}°`} · {first.cct} K
                           </span>
                         </span>
                       </button>
