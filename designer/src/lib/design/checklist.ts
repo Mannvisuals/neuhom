@@ -3,6 +3,7 @@
  * (Neuhom lighting knowledge base, Section 11). Each check is computed from
  * the plan itself; nothing here comes from AI.
  */
+import { askKept } from "./brief";
 import { DEFAULT_CONFIG } from "@/lib/lighting";
 import type { Project, Wall } from "@/lib/project/types";
 import type { DesignMetrics } from "./evaluate";
@@ -130,6 +131,18 @@ export function checkPlan(p: Project, design: Design, m: DesignMetrics): PlanChe
   });
 
   out.push(...checkPurpose(p, design, room));
+
+  // what the user named must be in the plan
+  const asks = p.requirements.brief?.honoured ?? [];
+  if (asks.length) {
+    const missing = asks.filter((a) => !askKept(a, design));
+    out.push({
+      id: "asked",
+      label: "What you asked for",
+      status: missing.length ? "fail" : "pass",
+      note: missing.length ? `Not in the plan: ${missing.join(", ")}.` : `All in the plan: ${asks.join(", ")}.`,
+    });
+  }
   return out;
 }
 

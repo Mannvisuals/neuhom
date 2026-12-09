@@ -9,6 +9,7 @@
 import { z } from "zod";
 import type { SpaceType } from "@/lib/lighting";
 import type { Project } from "@/lib/project/types";
+import type { Design } from "./types";
 
 export const briefSchema = z.object({
   /** a short name for the look, e.g. "Bright steel showroom" */
@@ -163,4 +164,35 @@ export function ruleBrief(p: Project): DesignBrief {
     ceiling: "unsure",
     rationale: ["Chosen from the feel you described."],
   }, raw);
+}
+
+/**
+ * Is something the user named actually in the plan? Fittings are checked
+ * against the fixtures; other asks (budget, light colour) shape the whole
+ * plan and count as kept.
+ */
+export function askKept(ask: string, design: Pick<Design, "fixtures">): boolean {
+  const fs = design.fixtures;
+  switch (ask) {
+    case "Track lights":
+      return fs.some((f) => f.type === "track_spot");
+    case "Spotlights":
+      return fs.some((f) => f.type === "cob_spot" || f.type === "track_spot" || (f.type === "surface_downlight" && f.layer === "accent"));
+    case "Linear profiles":
+      return fs.some((f) => f.type === "linear_profile");
+    case "Hanging linear lights":
+      return fs.some((f) => f.type === "linear_profile" && f.mounting === "suspended");
+    case "Panel lights":
+      return fs.some((f) => f.type === "panel");
+    case "Downlights":
+      return fs.some((f) => f.type === "recessed_downlight" || f.type === "surface_downlight");
+    case "Cove lighting":
+      return fs.some((f) => f.type === "cove");
+    case "A chandelier":
+      return fs.some((f) => f.type === "chandelier");
+    case "Pendant lights":
+      return fs.some((f) => f.type === "pendant");
+    default:
+      return true;
+  }
 }

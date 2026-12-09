@@ -1,5 +1,6 @@
 "use client";
 
+import { askKept } from "@/lib/design/brief";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ChevronDown, Download, ImageIcon, Loader2, MessageCircle, Moon, PencilRuler, RefreshCw, TriangleAlert } from "lucide-react";
 import { DEFAULT_CONFIG } from "@/lib/lighting";
@@ -394,16 +395,30 @@ export function PlanStep() {
                   You asked for: “{[p.requirements.vibe?.trim(), ...(p.requirements.vibeChips ?? [])].filter(Boolean).join(", ")}”
                 </p>
               )}
-              {!!p.requirements.brief.honoured?.length && (
-                <div className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
-                  <span className="text-muted">Kept exactly as you asked:</span>
-                  {p.requirements.brief.honoured.map((h) => (
-                    <Badge key={h} tone="brass">
-                      {h}
-                    </Badge>
-                  ))}
-                </div>
-              )}
+              {(() => {
+                const asks = p.requirements.brief.honoured ?? [];
+                const kept = p.design ? asks.filter((h) => askKept(h, p.design!)) : [];
+                const lost = p.design ? asks.filter((h) => !askKept(h, p.design!)) : [];
+                return (
+                  <>
+                    {!!kept.length && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
+                        <span className="text-muted">Kept exactly as you asked:</span>
+                        {kept.map((h) => (
+                          <Badge key={h} tone="brass">
+                            {h}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+                    {!!lost.length && (
+                      <p className="text-[12.5px] font-medium text-[#9a4a1f]">
+                        Not in this plan yet: {lost.join(", ")}. Add them in Customise, or talk to a Neuhom expert.
+                      </p>
+                    )}
+                  </>
+                );
+              })()}
               <ul className="flex flex-col gap-1.5">
                 {p.requirements.brief.rationale.map((r, i) => (
                   <li key={i} className="flex gap-2.5 text-[13.5px] leading-snug text-ink-2">

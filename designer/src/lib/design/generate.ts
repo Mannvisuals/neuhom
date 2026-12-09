@@ -464,8 +464,13 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
   const accentLux = Math.max(targetLux, 50) * std.accentRatio.target;
   const brief = project.requirements.brief;
   const wantsArt = prefs.accent || brief?.accentTarget === "artwork";
+  // fittings the user named win over the look's defaults
+  const askedTrack = !!brief?.honoured?.includes("Track lights");
+  const askedSpots = !!brief?.honoured?.includes("Spotlights");
   const accentProducts = (): ReferenceFitting[] =>
-    commercial && prefs.accentType === "track_spot"
+    askedTrack && !commercial
+      ? fittingsFor("track_accent", { space: project.spaceType })
+      : commercial && (prefs.accentType === "track_spot" || askedTrack)
       ? (() => {
           // shops and showrooms: the Axis track family (Neuhom default) when the space allows it
           const t = fittingsFor("track_accent", { space: project.spaceType });
@@ -556,22 +561,38 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
 
   // The TV / feature wall: an even wash (homes) or a row of track spots (shops), aimed at the wall itself
   const target = prefs.accentTarget;
-  const washTarget =
+  // the user named track or spot lights: they must appear, aimed at the most likely target if the photo didn't show one
+  const askedAccent = askedTrack || askedSpots;
+  const identified: Wall | undefined =
     target === "shelves"
-      ? commercial
-        ? zoneWall("shelves")
-        : undefined
+      ? (zoneWall("shelves") ?? (commercial ? undefined : fw))
       : target === "artwork" || target === "none"
-      ? undefined
-      : target === "bed"
-        ? targets.find((t) => t.kind === "bed")?.wall
-        : target === "tv"
-          ? (zoneWall("tv") ?? fw)
+        ? undefined
+        : target === "bed"
+          ? targets.find((t) => t.kind === "bed")?.wall
           : (zoneWall("tv") ?? fw);
-  if (prefs.accent && washTarget && !lit.has(washTarget)) {
+  const washTargets: { wall: Wall; estimated: boolean; fallback?: boolean }[] = [];
+  if (identified) washTargets.push({ wall: identified, estimated: false });
+  else if (commercial && (target === "shelves" || askedAccent || prefs.accentType === "track_spot")) {
+    // a shop or showroom with no display read from the photo: merchandise usually lines the long walls (not window walls)
+    const long: Wall[] = room.length >= room.width ? ["top", "bottom"] : ["left", "right"];
+    const clear = long.filter((w) => !project.space.windows.includes(w));
+    for (const w of clear.length ? clear : long) washTargets.push({ wall: w, estimated: true });
+  } else if (askedAccent && !lit.size) washTargets.push({ wall: fw, estimated: true });
+  // named fittings that can't go on the first wall (e.g. it would put them over the pillows): try the facing wall, then the sides
+  if (askedAccent && washTargets.length) {
+    const first = washTargets[0]!.wall;
+    const OPPOSITE: Record<Wall, Wall> = { top: "bottom", bottom: "top", left: "right", right: "left" };
+    const sides: Wall[] = first === "top" || first === "bottom" ? ["left", "right"] : ["top", "bottom"];
+    for (const w of [OPPOSITE[first], ...sides]) if (!washTargets.some((t) => t.wall === w)) washTargets.push({ wall: w, estimated: true, fallback: true });
+  }
+  const multi = washTargets.filter((t) => !t.fallback).length > 1;
+  for (const { wall: washTarget, estimated: estWall, fallback } of washTargets) {
+  if (fallback && lit.size) break;
+  if (prefs.accent && !lit.has(washTarget)) {
     const awg = wallGeometry(washTarget, room);
-    const wallWhat = zones.find((z) => (z.kind === "tv" || z.kind === target) && z.wall === washTarget)?.label ?? (project.spaceType === "bedroom" ? "Wall behind the bed" : commercial ? "Display wall" : `Feature wall`);
-    const washer = recessOk && HOMES.includes(project.spaceType) ? fittingsFor("wall_wash")[0] : undefined;
+    const wallWhat = zones.find((z) => (z.kind === "tv" || z.kind === target) && z.wall === washTarget)?.label ?? (project.spaceType === "bedroom" ? "Wall behind the bed" : commercial ? (estWall ? "Display wall (assumed)" : "Display wall") : estWall ? "Feature wall (assumed)" : `Feature wall`);
+    const washer = recessOk && HOMES.includes(project.spaceType) && !askedAccent ? fittingsFor("wall_wash")[0] : undefined;
     const prods = washer ? [washer] : accentProducts();
     const drop = Math.max(0.6, room.ceilingHeight - 1.5);
     const offset = round(Math.min(1.0, Math.max(0.5, drop * Math.tan(Math.PI / 6))), 2);
@@ -590,7 +611,7 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
       const tp = pointOnWall(washTarget, room, along, 0.02);
       const prod = prods.find((o) => o.lumens >= requiredBeamLumens({ lux: accentLux, distance: Math.hypot(offset, room.ceilingHeight - aimZ), beamDeg: o.beamAngle, incidenceDeg: 60, mf })) ?? prods[prods.length - 1]!;
       // a wash should join up along the wall (coverage = its share of the wall); a row of spots accents, it doesn't have to
-      const aim = aimFrom({ ...p, z: room.ceilingHeight }, { ...tp, z: aimZ }, prod.beamAngle, { label: wallWhat, targetWidth: washer ? awg.length / n : undefined, estimated: false });
+      const aim = aimFrom({ ...p, z: room.ceilingHeight }, { ...tp, z: aimZ }, prod.beamAngle, { label: wallWhat, targetWidth: washer ? awg.length / n : undefined, estimated: estWall });
       rows.push(fromReference(prod, "accent", prefs, p, { aim, application: prod.application?.[0] }));
     }
     const enough = rows.length >= 2 && rows.length >= Math.ceil(n * 0.7);
@@ -607,15 +628,16 @@ export function generateDesign(project: Project, concept: Concept = "tailored"):
           zone: commercial ? "Display" : roomZone,
           basis: [`${Math.round(offset * 100)} cm from the wall, aimed ~30° (knowledge base: offset ≈ 0.58 × (H − 1.6))`, `${std.accentRatio.target}:1 over the general light`, prod.catalogue ? `${prod.catalogue.code}, ${prod.beamAngle}° beam` : `${prod.beamAngle}° beam`],
           source: zones.some((z) => z.wall === washTarget && (z.kind === "tv" || z.kind === target)) ? sourceOf("tv", target) : sourceOf("tv", "artwork"),
-          need: need({ id: "feature_wall", label: washer ? "Wash the feature wall" : "Light the display wall", status: "met", reason: `The look calls for accent light and the ${wallName(washTarget)} is the ${wallWhat.toLowerCase()}.`, application: rows[0]!.application, quantityReason: `${rows.length} at about ${(awg.length / n).toFixed(1)} m spacing along a ${awg.length.toFixed(1)} m wall${skipped.length ? `, minus ${skipped.length} that would sit ${skipped[0]}` : ""}.` }),
+          need: need({ id: multi || fallback ? `feature_wall-${washTarget}` : "feature_wall", label: washer ? "Wash the feature wall" : `Light the display wall${multi ? ` (${wallName(washTarget)})` : ""}`, status: estWall ? "needs_info" : "met", reason: estWall ? `${askedAccent ? `You asked for ${prods[0]!.type === "track_spot" ? "track lights" : "spotlights"}` : "The look calls for accent light"}, but the photo didn't show where the ${commercial ? "merchandise" : "feature"} is, so the ${wallName(washTarget)} is assumed: confirm which walls hold the ${commercial ? "display" : "feature"} so the lights can be aimed precisely.` : `The look calls for accent light and the ${wallName(washTarget)} is the ${wallWhat.toLowerCase()}.`, application: rows[0]!.application, quantityReason: `${rows.length} at about ${(awg.length / n).toFixed(1)} m spacing along a ${awg.length.toFixed(1)} m wall${skipped.length ? `, minus ${skipped.length} that would sit ${skipped[0]}` : ""}.` }),
         },
       );
       lit.add(washTarget);
     } else {
-      need({ id: "feature_wall", label: "Wash the feature wall", status: "not_needed", reason: `Washing the ${wallName(washTarget)} would put fittings ${skipped[0] ?? "where they don't fit"}; without them the wash would be patchy, so it is left out.` });
+      need({ id: multi || fallback ? `feature_wall-${washTarget}` : "feature_wall", label: "Wash the feature wall", status: "not_needed", reason: `Washing the ${wallName(washTarget)} would put fittings ${skipped[0] ?? "where they don't fit"}; without them the wash would be patchy, so it is left out.` });
     }
   }
-  if (prefs.accent && !lit.size && !needs.some((x) => x.id.startsWith("artwork") || x.id === "feature_wall"))
+  }
+  if (prefs.accent && !lit.size && !needs.some((x) => x.id.startsWith("artwork") || x.id.startsWith("feature_wall")))
     need({ id: "accent", label: "Accent light", status: "not_needed", reason: "No artwork, display or feature wall was identified to highlight, so no spotlights: a spot needs something to light." });
 
   // Open shelves with display: a slim strip along their front edge

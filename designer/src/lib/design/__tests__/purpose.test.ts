@@ -8,7 +8,7 @@ import { defaultRequirements, defaultSpace } from "@/lib/project/options";
 import type { Project, Zone } from "@/lib/project/types";
 import { buildScene, promptFromScene } from "@/lib/visual/scene";
 import { isDirectional } from "../applications";
-import { briefSchema, type DesignBrief } from "../brief";
+import { askKept, briefSchema, ruleBrief, type DesignBrief } from "../brief";
 import { checkPlan } from "../checklist";
 import { evaluateDesign } from "../evaluate";
 import { generateDesign } from "../generate";
@@ -280,5 +280,64 @@ describe("picture prompt follows the plan", () => {
     const s = buildScene(p, d);
     const art = s.groups.filter((g) => g.target === "artwork");
     if (d.fixtures.some((f) => f.intent?.need?.startsWith("art") && f.application !== "picture_light")) expect(art.length).toBeGreaterThan(0);
+  });
+});
+
+describe("what the user names is always in the plan", () => {
+  // reported case: "This saree showroom needs track lights", photo not analysed, so no shelves were read
+  const showroom = (vibe: string, chips: string[], zones: Zone[] = []) => {
+    const p = project("retail", zones, { L: 22, W: 17, ceiling: "flat_slab" });
+    p.requirements = { ...p.requirements, vibe, vibeChips: chips };
+    p.requirements = { ...p.requirements, brief: ruleBrief(p) };
+    return p;
+  };
+
+  it("track lights asked, no photo reading: tracks on the assumed display walls, marked for confirmation", () => {
+    const p = showroom("This saree showroom needs track lights", ["Clean & minimal", "Showroom"]);
+    expect(p.requirements.brief!.honoured).toContain("Track lights");
+    const { d, checks } = run(p);
+    const tracks = d.fixtures.filter((f) => f.type === "track_spot");
+    expect(tracks.length).toBeGreaterThan(0);
+    expect(tracks.every((f) => f.aim && f.aim.estimated)).toBe(true);
+    expect(d.needs!.filter((n) => n.id.startsWith("feature_wall")).every((n) => n.status === "needs_info")).toBe(true);
+    expect(checks.find((c) => c.id === "asked")!.status).toBe("pass");
+    invariants(p, d, checks);
+  });
+
+  it("with the shelves read from the photo: tracks aimed at that wall, not estimated", () => {
+    const p = showroom("This saree showroom needs track lights", ["Showroom"], [zone("shelves", "top", "Saree shelving")]);
+    const { d } = run(p);
+    const tracks = d.fixtures.filter((f) => f.type === "track_spot");
+    expect(tracks.length).toBeGreaterThan(0);
+    expect(tracks.every((f) => f.y < 1.5 && !f.aim!.estimated)).toBe(true);
+  });
+
+  it("every named fitting is kept across space types", () => {
+    for (const s of ["living_room", "bedroom", "retail", "office", "hospitality"] as const) {
+      for (const vibe of ["I want track lights", "spotlights please", "cove lighting and downlights", "linear profiles", "a chandelier"]) {
+        const p = project(s, [], { L: 16, W: 12 });
+        p.requirements = { ...p.requirements, vibe };
+        p.requirements = { ...p.requirements, brief: ruleBrief(p) };
+        const { d, checks } = run(p);
+        const c = checks.find((x) => x.id === "asked");
+        expect(c?.status, `${s} "${vibe}": ${c?.note}`).not.toBe("fail");
+        for (const a of p.requirements.brief!.honoured ?? []) expect(askKept(a, d), `${s}: ${a}`).toBe(true);
+      }
+    }
+  });
+});
+
+describe("showroom picture prompt", () => {
+  it("shows the track lights the plan has, aimed at the merchandise, one row per wall", () => {
+    const p = project("retail", [], { L: 22, W: 17, ceiling: "flat_slab" });
+    p.requirements = { ...p.requirements, vibe: "This saree showroom needs track lights", vibeChips: ["Showroom"] };
+    p.requirements = { ...p.requirements, brief: ruleBrief(p) };
+    const d = generateDesign(p);
+    const s = buildScene(p, d);
+    const tracks = s.groups.filter((g) => g.kind === "track_spots");
+    expect(tracks.reduce((n, g) => n + g.count, 0)).toBe(d.fixtures.filter((f) => f.type === "track_spot").length);
+    expect(tracks.length).toBeLessThanOrEqual(2);
+    expect(tracks.every((g) => g.target === "shelves")).toBe(true);
+    expect(promptFromScene(s)).toMatch(/shop or showroom/);
   });
 });

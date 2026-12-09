@@ -132,8 +132,9 @@ function aimedAt(f: PlacedFixture, p: Project, wallZones: Set<string>, fallback:
   if (need === "bedside_reading" || need === "bedside_decorative") return "bedside";
   if (need === "reading") return "reading_seat";
   if (need === "mirror") return "mirror";
-  if (need === "feature_wall") {
-    if (p.spaceType === "bedroom") return "headboard_wall";
+  if (need.startsWith("feature_wall")) {
+    if (p.spaceType === "retail") return "shelves";
+    if (p.spaceType === "bedroom") return need === "feature_wall" ? "headboard_wall" : "feature_wall";
     if (wallZones.has("tv")) return "tv";
     if (wallZones.has("shelves")) return "shelves";
     return "feature_wall";
@@ -182,7 +183,8 @@ export function buildScene(p: Project, design: Design): Scene {
   };
 
   for (const f of design.fixtures) {
-    const wall = WALL_IN_PHOTO[f.layer === "accent" && !isLinear(f) && accentRow ? accentRow : nearestWall(f, L, W)];
+    // an aimed light belongs to the wall it lights; others to the accent row or the nearest wall
+    const wall = WALL_IN_PHOTO[f.aim && f.mounting !== "wall" ? nearestWallOfPoint(f.aim.x, f.aim.y, L, W) : f.layer === "accent" && !isLinear(f) && accentRow ? accentRow : nearestWall(f, L, W)];
     switch (f.type) {
       case "recessed_downlight":
         add({ kind: "recessed_downlights", count: 1, where: "ceiling_grid", target: "none" });
@@ -349,7 +351,7 @@ const NOUN: Record<Scene["groups"][number]["kind"], [string, string]> = {
 export function promptFromScene(s: Scene): string {
   const colour = s.cct <= 2700 ? "warm white (2700 K, golden and cosy)" : s.cct <= 3000 ? "soft warm white (3000 K)" : s.cct <= 3500 ? "natural white (3500 K)" : "neutral white (4000 K, clean and crisp)";
   const mood = s.mood === "soft" ? "soft, relaxed and intimate" : s.mood === "bright" ? "bright, crisp and energetic" : "balanced and comfortable";
-  const space = s.spaceType.replace(/_/g, " ");
+  const space = s.spaceType === "retail" ? "shop or showroom" : s.spaceType === "hospitality" ? "restaurant or café" : s.spaceType.replace(/_/g, " ");
   const lines = s.groups.map((g) => {
     const [one, many] = NOUN[g.kind];
     const linear = ["linear_profiles", "cove", "under_cabinet_strip", "shelf_strip", "led_strip"].includes(g.kind);

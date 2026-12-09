@@ -113,7 +113,17 @@ export function QuickStart() {
     let proj = withSize({ ...p, name: p.name.trim() || `${spaceLabel(p)}${p.city ? ` · ${p.city}` : ""}` });
     update(() => proj);
 
-    proj = await readAndChooseLook(proj, !!aiOn, setPhase);
+    // the check made when the page opened may not have finished (or briefly failed): ask again now rather than silently skip the photo
+    let ai = aiOn;
+    if (ai !== true) {
+      ai = await fetch("/api/analyse", { cache: "no-store" })
+        .then((r) => r.json())
+        .then((j: { configured?: boolean }) => !!j.configured)
+        .catch(() => false);
+      setAiOn(ai);
+    }
+    proj = await readAndChooseLook(proj, !!ai, setPhase);
+    if (!ai && proj.assets.length) proj = { ...proj, aiError: "the AI photo reader couldn't be reached. Tap “Try AI again” to read your photo." };
     if (proj.aiError) setNotice(proj.aiError);
 
     setPhase("calculating");
